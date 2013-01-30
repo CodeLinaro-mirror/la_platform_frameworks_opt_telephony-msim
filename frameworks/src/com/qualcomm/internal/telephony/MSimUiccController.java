@@ -43,7 +43,7 @@ import com.android.internal.telephony.uicc.UiccController;
  */
 public class MSimUiccController extends UiccController {
     private CommandsInterface[] mCis;
-    private UiccCard[] mUiccCards = new UiccCard[MSimConstants.RIL_MAX_CARDS];
+    private MSimUiccCard[] mUiccCards = new MSimUiccCard[MSimConstants.RIL_MAX_CARDS];
 
     public static MSimUiccController make(Context c, CommandsInterface[] ci) {
         synchronized (mLock) {
@@ -199,7 +199,7 @@ public class MSimUiccController extends UiccController {
 
         if (mUiccCards[index] == null) {
             //Create new card
-            mUiccCards[index] = new UiccCard(mContext, mCis[index], status);
+            mUiccCards[index] = new MSimUiccCard(mContext, mCis[index], status, index);
 
             // Update the UiccCard in base class, so that if someone calls
             // UiccManager.getUiccCard(), it will return the default card.
