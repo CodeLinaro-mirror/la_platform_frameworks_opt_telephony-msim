@@ -764,6 +764,41 @@ public class SubscriptionManager extends Handler {
         sendMessage(obtainMessage(EVENT_PROCESS_AVAILABLE_CARDS));
     }
 
+    public void setDefaultAppIndex(Subscription sub) {
+        int cardIndex = sub.slotId;
+        int appIndex = getAppIndexByMode(cardIndex);
+        
+        sub.m3gpp2Index = Subscription.SUBSCRIPTION_INDEX_INVALID;
+        sub.m3gppIndex = appIndex;
+    }
+
+    private int getAppIndexByMode(int cardIndex) {
+        logd("getAppIndexByMode(" + cardIndex + ")" );
+
+        SubscriptionData cardSub = mCardSubMgr.getCardSubscriptions(cardIndex);
+        int appIndex = Subscription.SUBSCRIPTION_INDEX_INVALID;
+
+        if (cardSub != null) {
+            for (int i = 0; i < cardSub.getLength(); i++) {
+                Subscription sub = cardSub.subscription[i];
+                    if (("USIM").equals(sub.appType)) {
+                        logd("find the first USIM appIndex " + i);
+                        appIndex = i;
+                        break;
+                    } else if (("SIM").equals(sub.appType)) {
+                        logd("find the first SIM appIndex " + i);
+                        appIndex = i;
+                        break;
+                    }
+            }
+            if (appIndex == Subscription.SUBSCRIPTION_INDEX_INVALID) {
+                Log.e(LOG_TAG, "failed to find the preferred app, use the first appIndex");
+                appIndex = 0;
+            }
+        }
+        return appIndex;
+    }
+
     /**
      * Handles EVENT_PROCESS_AVAILABLE_CARDS
      */
@@ -1208,6 +1243,11 @@ public class SubscriptionManager extends Handler {
     public boolean isSubActive(int subscription) {
         Subscription currentSelSub = getCurrentSubscription(subscription);
         return (currentSelSub.subStatus == SubscriptionStatus.SUB_ACTIVATED);
+    }
+    
+    public boolean isSubInactive(int subscription){
+        Subscription currentSelSub = getCurrentSubscription(subscription);
+        return (currentSelSub.subStatus == SubscriptionStatus.SUB_DEACTIVATED);
     }
 
     /**
