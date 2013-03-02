@@ -31,6 +31,8 @@ import com.android.internal.telephony.CommandsInterface;
 import com.android.internal.telephony.uicc.IccCardStatus.CardState;
 import com.android.internal.telephony.uicc.IccFileHandler;
 import com.android.internal.telephony.uicc.IccRecords;
+import com.android.internal.telephony.uicc.IccRefreshResponse;
+import com.android.internal.telephony.uicc.UiccCard;
 import com.android.internal.telephony.uicc.UiccCardApplication;
 
 /**
@@ -44,7 +46,6 @@ public class MSimCatService extends CatService {
     // Class members
     private HandlerThread mHandlerThread;
     private int mSlotId;
-    private CardState mCardState = CardState.CARDSTATE_ABSENT;
 
     /* For multisim catservice should not be singleton */
     private MSimCatService(CommandsInterface ci, UiccCardApplication ca, IccRecords ir,
@@ -71,6 +72,8 @@ public class MSimCatService extends CatService {
         mCmdIf.setOnCatCallSetUp(this, MSG_ID_CALL_SETUP, null);
         //mCmdIf.setOnSimRefresh(this, MSG_ID_REFRESH, null);
 
+        mCmdIf.registerForIccRefresh(this, MSG_ID_ICC_REFRESH, null);
+        mCmdIf.setOnCatCcAlphaNotify(this, MSG_ID_ALPHA_NOTIFY, null);
         mIccRecords = ir;
         mUiccApplication = ca;
 
@@ -79,16 +82,18 @@ public class MSimCatService extends CatService {
         mUiccApplication.registerForReady(this, MSG_ID_SIM_READY, null);
         mIccRecords.registerForRecordsLoaded(this, MSG_ID_ICC_RECORDS_LOADED, null);
 
+        mUiccController = MSimUiccController.getInstance();
+        if (mUiccController != null) {
+            mUiccController.registerForIccChanged(this, MSG_ID_ICC_CHANGED, null);
+        } else {
+            CatLog.d(this, "UiccController instance is null");
+        }
+
         // Check if STK application is availalbe
         mStkAppInstalled = isStkAppInstalled();
 
         CatLog.d(this, "Running CAT service on Slotid: " + mSlotId +
                 ". STK app installed:" + mStkAppInstalled);
-    }
-
-    public void dispose() {
-        mHandlerThread.quit();
-        mHandlerThread = null;
     }
 
     /**
@@ -163,6 +168,12 @@ public class MSimCatService extends CatService {
     }
 
     @Override
+    protected void disposeHandlerThread() {
+        mHandlerThread.quit();
+        mHandlerThread = null;
+    }
+
+    @Override
     protected void broadcastCatCmdIntent(CatCmdMessage cmdMsg) {
         Intent intent = new Intent(AppInterface.CAT_CMD_ACTION);
         intent.putExtra("STK CMD", cmdMsg);
@@ -175,6 +186,7 @@ public class MSimCatService extends CatService {
      * Handles RIL_UNSOL_STK_SESSION_END unsolicited command from RIL.
      *
      */
+    @Override
     protected void handleSessionEnd() {
         CatLog.d(this, "SESSION END on "+ mSlotId);
 
@@ -184,4 +196,65 @@ public class MSimCatService extends CatService {
         mContext.sendBroadcast(intent);
     }
 
+    /**
+     ** This function sends a CARD status (ABSENT, PRESENT, REFRESH) to STK_APP.
+     ** This is triggered during ICC_REFRESH or CARD STATE changes. In case
+     ** REFRESH, additional information is sent in 'refresh_result'
+     **
+     **/
+    @Override
+    protected void  broadcastCardStateAndIccRefreshResp(CardState cardState,
+            IccRefreshResponse IccRefreshState) {
+        Intent intent = new Intent(AppInterface.CAT_ICC_STATUS_CHANGE);
+        boolean cardStatus = (cardState == CardState.CARDSTATE_PRESENT);
+
+        if (IccRefreshState != null) {
+            //This case is when MSG_ID_ICC_REFRESH is received.
+            intent.putExtra(AppInterface.REFRESH_RESULT,IccRefreshState.refreshResult);
+            CatLog.d(this, "Sending IccResult with Result: "
+                    + IccRefreshState.refreshResult);
+        }
+
+        // This sends an intent with CARD_ABSENT (0 - false) /CARD_PRESENT (1 - true).
+        intent.putExtra(AppInterface.CARD_STATUS, cardStatus);
+        intent.putExtra("SLOT_ID", mSlotId);
+        CatLog.d(this, "Sending Card Status: " + cardState + " " + "cardStatus: " + cardStatus +
+                " on slotid: " + mSlotId);
+
+        mContext.sendBroadcast(intent);
+    }
+
+    @Override
+    protected void updateIccAvailability() {
+        CardState newState = CardState.CARDSTATE_ABSENT;
+        if (null == mUiccController) {
+            return;
+        }
+        UiccCard newCard = ((MSimUiccController) mUiccController).getUiccCard(mSlotId);
+        if (newCard != null) {
+            newState = newCard.getCardState();
+        }
+        CardState oldState = mCardState;
+        mCardState = newState;
+        CatLog.d(this, "New Card State = " + newState + " " + "Old Card State = " + oldState +
+                " on slotid: " + mSlotId);
+        if (oldState == CardState.CARDSTATE_PRESENT &&
+                newState != CardState.CARDSTATE_PRESENT) {
+            broadcastCardStateAndIccRefreshResp(newState, null);
+        } else if (oldState != CardState.CARDSTATE_PRESENT &&
+                newState == CardState.CARDSTATE_PRESENT) {
+            // Card moved to PRESENT STATE.
+            mCmdIf.reportStkServiceIsRunning(null);
+        }
+    }
+
+    @Override
+    protected void broadcastAlphaMessage(String alphaString) {
+        CatLog.d(this, "Broadcasting STK Alpha message from card: " + alphaString +
+                " on slotid: " + mSlotId);
+        Intent intent = new Intent(AppInterface.CAT_ALPHA_NOTIFY_ACTION);
+        intent.putExtra(AppInterface.ALPHA_STRING, alphaString);
+        intent.putExtra("SLOT_ID", mSlotId);
+        mContext.sendBroadcast(intent);
+    }
 }
