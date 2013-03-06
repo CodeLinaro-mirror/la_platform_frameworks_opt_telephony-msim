@@ -74,7 +74,6 @@ import static com.android.internal.telephony.MSimConstants.EVENT_SUBSCRIPTION_DE
 public class MSimCDMALTEPhone extends CDMALTEPhone {
     static final String LOG_TAG = "CDMA";
 
-    private String mVmNumCdmaKey = null;
 
     private Subscription mSubscriptionData; // to store subscription information
     private int mSubscription = 0;
@@ -95,7 +94,8 @@ public class MSimCDMALTEPhone extends CDMALTEPhone {
 
         mDataConnectionTracker = new MSimCdmaDataConnectionTracker(this);
 
-        mVmNumCdmaKey = VM_NUMBER_CDMA + mSubscription;
+        mVmNumCdmaKey = mVmNumCdmaKey + mSubscription;
+        mVmCountKey = mVmCountKey + mSubscription;
 
         SubscriptionManager subMgr = SubscriptionManager.getInstance();
         subMgr.registerForSubscriptionActivated(mSubscription,
@@ -201,6 +201,7 @@ public class MSimCDMALTEPhone extends CDMALTEPhone {
     private void onSubscriptionDeactivated() {
         log("SUBSCRIPTION DEACTIVATED");
         // resetSubSpecifics
+        setVoiceMessageCount(0);
         mSubscriptionData = null;
     }
 
@@ -212,34 +213,6 @@ public class MSimCDMALTEPhone extends CDMALTEPhone {
     // Gets the Subscription ID
     public int getSubscription() {
         return mSubscription;
-    }
-
-    @Override
-    public String getVoiceMailNumber() {
-        String number = null;
-        SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(getContext());
-        // TODO: The default value of voicemail number should be read from a system property
-
-        // Read platform settings for dynamic voicemail number
-        if (getContext().getResources().getBoolean(com.android.internal
-                .R.bool.config_telephony_use_own_number_for_voicemail)) {
-            number = sp.getString(mVmNumCdmaKey, getLine1Number());
-        } else {
-            number = sp.getString(mVmNumCdmaKey, "*86");
-        }
-        return number;
-    }
-
-    /**
-     * Store the voicemail number in preferences
-     */
-    @Override
-    protected void storeVoiceMailNumber(String number) {
-        // Update the preference value of voicemail number
-        SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(getContext());
-        SharedPreferences.Editor editor = sp.edit();
-        editor.putString(mVmNumCdmaKey, number);
-        editor.apply();
     }
 
     @Override
