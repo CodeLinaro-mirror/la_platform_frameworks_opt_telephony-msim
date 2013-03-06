@@ -127,18 +127,15 @@ public class MSimProxyManager {
 
     public void checkAndUpdatePhoneObject(Subscription userSub) {
         int subId = userSub.subId;
-        if ((userSub.appType.equals("SIM")
-                || userSub.appType.equals("USIM"))
-                && (!mProxyPhones[subId].getPhoneName().equals("GSM"))) {
+        String appType = userSub.appType;
+        if (("SIM".equals(appType) || "USIM".equals(appType))
+                && (!"GSM".equals(mProxyPhones[subId].getPhoneName()))) {
             logd("gets New GSM phone" );
-            ((PhoneProxy) mProxyPhones[subId])
-                .updatePhoneObject(ServiceState.RIL_RADIO_TECHNOLOGY_GSM);
-        } else if ((userSub.appType.equals("RUIM")
-                || userSub.appType.equals("CSIM"))
-                && (!mProxyPhones[subId].getPhoneName().equals("CDMA"))) {
+            ((PhoneProxy) mProxyPhones[subId]).updatePhoneObject(ServiceState.RIL_RADIO_TECHNOLOGY_GSM);
+        } else if ( ("RUIM".equals(appType) || "CSIM".equals(appType))
+                && (!("CDMA".equals(mProxyPhones[subId].getPhoneName())))) {
             logd("gets New CDMA phone" );
-            ((PhoneProxy) mProxyPhones[subId])
-                .updatePhoneObject(ServiceState.RIL_RADIO_TECHNOLOGY_1xRTT);
+            ((PhoneProxy) mProxyPhones[subId]).updatePhoneObject(ServiceState.RIL_RADIO_TECHNOLOGY_1xRTT);
         }
     }
 
