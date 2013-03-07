@@ -72,6 +72,18 @@ public class MSimIccSmsInterfaceManagerProxy extends ISmsMSim.Stub {
         }
     }
 
+    public int copyMessageToIccEfGetIndex(int status, byte[] pdu, byte[] smsc, int subscription)
+                throws android.os.RemoteException {
+        MSimIccSmsInterfaceManager iccSmsIntMgr = getIccSmsInterfaceManager(subscription);
+        if (iccSmsIntMgr != null) {
+            return iccSmsIntMgr.copyMessageToIccEfGetIndex(status, pdu, smsc);
+        } else {
+            Log.e(LOG_TAG,"copyMessageToIccEfGetIndex iccSmsIntMgr is null" +
+                          " for Subscription:"+subscription);
+            return -1;
+        }
+    }
+	
     public List<SmsRawData> getAllMessagesFromIccEf(int subscription)
                 throws android.os.RemoteException {
         MSimIccSmsInterfaceManager iccSmsIntMgr = getIccSmsInterfaceManager(subscription);
@@ -114,6 +126,44 @@ public class MSimIccSmsInterfaceManagerProxy extends ISmsMSim.Stub {
         MSimIccSmsInterfaceManager iccSmsIntMgr = getIccSmsInterfaceManager(subscription);
         if (iccSmsIntMgr != null) {
             iccSmsIntMgr.sendData(destAddr, scAddr, destPort, data, sentIntent, deliveryIntent);
+        } else {
+            Log.e(LOG_TAG,"sendText iccSmsIntMgr is null for" +
+                          " Subscription:"+subscription);
+        }
+    }
+
+
+    /**
+     * Send a data based SMS to a specific application port.
+     *
+     * @param destAddr the address to send the message to
+     * @param scAddr is the service center address or null to use
+     *  the current default SMSC
+     * @param destPort the port to deliver the message to
+     * @param orgPort the original port
+     * @param data the body of the message to send
+     * @param sentIntent if not NULL this <code>PendingIntent</code> is
+     *  broadcast when the message is successfully sent, or failed.
+     *  The result code will be <code>Activity.RESULT_OK<code> for success,
+     *  or one of these errors:<br>
+     *  <code>RESULT_ERROR_GENERIC_FAILURE</code><br>
+     *  <code>RESULT_ERROR_RADIO_OFF</code><br>
+     *  <code>RESULT_ERROR_NULL_PDU</code><br>
+     *  For <code>RESULT_ERROR_GENERIC_FAILURE</code> the sentIntent may include
+     *  the extra "errorCode" containing a radio technology specific value,
+     *  generally only useful for troubleshooting.<br>
+     *  The per-application based SMS control checks sentIntent. If sentIntent
+     *  is NULL the caller will be checked against all unknown applications,
+     *  which cause smaller number of SMS to be sent in checking period.
+     * @param deliveryIntent if not NULL this <code>PendingIntent</code> is
+     *  broadcast when the message is delivered to the recipient.  The
+     *  raw pdu of the status report is in the extended data ("pdu").
+     */
+    public void sendDataWithOrgPort(String destAddr, String scAddr, int destPort, int orgPort,
+            byte[] data, PendingIntent sentIntent, PendingIntent deliveryIntent, int subscription) {
+        MSimIccSmsInterfaceManager iccSmsIntMgr = getIccSmsInterfaceManager(subscription);
+        if (iccSmsIntMgr != null) {
+            iccSmsIntMgr.sendDataWithOrgPort(destAddr, scAddr, destPort, orgPort, data, sentIntent, deliveryIntent);
         } else {
             Log.e(LOG_TAG,"sendText iccSmsIntMgr is null for" +
                           " Subscription:"+subscription);
@@ -178,6 +228,67 @@ public class MSimIccSmsInterfaceManagerProxy extends ISmsMSim.Stub {
     }
 
     /**
+     * Get the Capacitance count of sms on Icc card.
+     **/
+    public int getSmsCapCountOnIcc(int subscription)
+    {
+        MSimIccSmsInterfaceManager iccSmsIntMgr = getIccSmsInterfaceManager(subscription);
+    
+        if (iccSmsIntMgr != null ) {
+            return iccSmsIntMgr.getSmsCapCountOnIcc();
+        } else {
+            Log.e(LOG_TAG,"iccSmsIntMgr is null for" + " subID:"+subscription);
+            return -1;
+        }
+    }
+
+    public int processCachedLongSms()
+    {
+        Log.d(LOG_TAG, "z258 processCachedLongSms()");    
+        int subscription = 0;
+        MSimIccSmsInterfaceManager iccSmsIntMgr = getIccSmsInterfaceManager(subscription);
+        if (iccSmsIntMgr != null ) {
+            iccSmsIntMgr.processCachedLongSms();
+        } else {
+            Log.e(LOG_TAG,"processCachedLongSmsWhenBoot iccSmsIntMgr is null for" +
+                          " Subscription:"+subscription);
+        }        
+        return 1;
+    }
+
+    public String getGsmSmsCenter(int subscription) 
+    {
+        if (subscription < 0)
+        {
+            return "";
+        }
+        MSimIccSmsInterfaceManager iccSmsIntMgr = getIccSmsInterfaceManager(subscription);
+        if (iccSmsIntMgr != null ) {
+            return iccSmsIntMgr.getGsmSmsCenter();
+        } else {
+            Log.e(LOG_TAG,"iccSmsIntMgr is null for" +
+                          " Subscription:"+subscription);
+            return "";
+        }
+
+    }    
+
+    public boolean setGsmSmsCenter(String center, int subscription)
+    {    
+        if (subscription < 0)
+        {
+            return false;
+        }
+        MSimIccSmsInterfaceManager iccSmsIntMgr = getIccSmsInterfaceManager(subscription);
+        if (iccSmsIntMgr != null ) {
+            return iccSmsIntMgr.setGsmSmsCenter(center);
+        } else {
+            Log.e(LOG_TAG,"iccSmsIntMgr is null for" +
+                          " Subscription:"+subscription);
+            return false;
+        }
+    }
+     /*
      * get sms interface manager object based on subscription.
      **/
     private MSimIccSmsInterfaceManager getIccSmsInterfaceManager(int subscription) {
