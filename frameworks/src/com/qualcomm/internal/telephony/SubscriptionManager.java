@@ -764,6 +764,41 @@ public class SubscriptionManager extends Handler {
         sendMessage(obtainMessage(EVENT_PROCESS_AVAILABLE_CARDS));
     }
 
+    public void setDefaultAppIndex(Subscription sub) {
+        int cardIndex = sub.slotId;
+        int appIndex = getAppIndexByMode(cardIndex);
+        
+        sub.m3gpp2Index = Subscription.SUBSCRIPTION_INDEX_INVALID;
+        sub.m3gppIndex = appIndex;
+    }
+
+    private int getAppIndexByMode(int cardIndex) {
+        logd("getAppIndexByMode(" + cardIndex + ")" );
+
+        SubscriptionData cardSub = mCardSubMgr.getCardSubscriptions(cardIndex);
+        int appIndex = Subscription.SUBSCRIPTION_INDEX_INVALID;
+
+        if (cardSub != null) {
+            for (int i = 0; i < cardSub.getLength(); i++) {
+                Subscription sub = cardSub.subscription[i];
+                    if (("USIM").equals(sub.appType)) {
+                        logd("find the first USIM appIndex " + i);
+                        appIndex = i;
+                        break;
+                    } else if (("SIM").equals(sub.appType)) {
+                        logd("find the first SIM appIndex " + i);
+                        appIndex = i;
+                        break;
+                    }
+            }
+            if (appIndex == Subscription.SUBSCRIPTION_INDEX_INVALID) {
+                Log.e(LOG_TAG, "failed to find the preferred app, use the first appIndex");
+                appIndex = 0;
+            }
+        }
+        return appIndex;
+    }
+
     /**
      * Handles EVENT_PROCESS_AVAILABLE_CARDS
      */
@@ -839,6 +874,25 @@ public class SubscriptionManager extends Handler {
             }
             logd("updateActivatePendingList: mIsNewCard [" + cardIndex + "] = "
                     + mIsNewCard [cardIndex]);
+
+           // !!! HERE we set the default app and activate it !!!
+           // Need to activate this Subscription!!! - userSub.subId
+           // Push to the queue, so that start the SET_UICC_SUBSCRIPTION
+           // only when the both cards are ready. 
+           Subscription newSub = new Subscription();
+           int appIndex = getAppIndexByMode(cardIndex);
+           newSub.copyFrom(cardSubInfo.subscription[appIndex]);
+           newSub.slotId = cardIndex;
+           // !!! HERE force slotId = subId
+           newSub.subId = cardIndex;
+           newSub.subStatus = SubscriptionStatus.SUB_ACTIVATE;
+           setDefaultAppIndex(newSub);
+           
+           if (mIsNewCard [cardIndex]) {
+               logd("updateActivatePendingList: mIsNewCard [" + cardIndex + "] = "
+                       + mIsNewCard [cardIndex] + ", put  new Sub into queue! newSub = " + newSub);
+               mActivatePending.put(SubscriptionId.values()[cardIndex], newSub);  
+           }
         }
     }
 
@@ -1152,7 +1206,8 @@ public class SubscriptionManager extends Handler {
         if (subStatus == SubscriptionStatus.SUB_ACTIVATED) {
             getCurrentSubscription(sub).copyFrom(subscription);
         } else {
-            getCurrentSubscription(sub).clear();
+            // Here data can't be cleared, for it will be saved in user_preferred_sub1/2
+            //getCurrentSubscription(sub).clear();
             // If not activated, mark as deactivated always!!
             subStatus = SubscriptionStatus.SUB_DEACTIVATED;
         }
@@ -1182,7 +1237,7 @@ public class SubscriptionManager extends Handler {
      * @param subId
      */
     private void resetCurrentSubscription(SubscriptionId subId){
-        getCurrentSubscription(subId).clear();
+        //getCurrentSubscription(subId).clear();
         getCurrentSubscription(subId).subStatus = SubscriptionStatus.SUB_DEACTIVATED;
 
         mCurrentSubscriptions.get(subId).cause = null;
@@ -1208,6 +1263,11 @@ public class SubscriptionManager extends Handler {
     public boolean isSubActive(int subscription) {
         Subscription currentSelSub = getCurrentSubscription(subscription);
         return (currentSelSub.subStatus == SubscriptionStatus.SUB_ACTIVATED);
+    }
+    
+    public boolean isSubInactive(int subscription){
+        Subscription currentSelSub = getCurrentSubscription(subscription);
+        return (currentSelSub.subStatus == SubscriptionStatus.SUB_DEACTIVATED);
     }
 
     /**
