@@ -312,6 +312,18 @@ public class MSimIccSmsInterfaceManagerProxy extends ISmsMSim.Stub {
         return MSimPhoneFactory.getSMSSubscription();
     }
 
+    public boolean setIccSmsRead(int index, boolean read, int subscription)
+    {
+        Log.d(LOG_TAG, "setIccSmsRead() index = " + index + ", subscription = " + subscription);
+        MSimIccSmsInterfaceManager iccSmsIntMgr = getIccSmsInterfaceManager(subscription);
+        if (iccSmsIntMgr != null ) {
+            return iccSmsIntMgr.setIccSmsRead(index, read);
+        } else {
+            Log.e(LOG_TAG,"iccSmsIntMgr is null for" + " subID:"+subscription);
+            return false;
+        }
+    }    
+
     public boolean setSmsPreStore(int preStore, int subscription)
     {    
         Log.w(LOG_TAG, "MSim setSmsPreStore preStore = " 
