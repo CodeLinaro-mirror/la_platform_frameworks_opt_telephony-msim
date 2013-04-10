@@ -39,6 +39,7 @@ public class MSimUiccCard extends UiccCard {
         update(c, ci, ics);
     }
 
+    @Override
     protected void createAndUpdateCatService() {
         if (mUiccApplications.length > 0 && mUiccApplications[0] != null) {
             if (mCatService == null) {
@@ -46,6 +47,11 @@ public class MSimUiccCard extends UiccCard {
             } else {
                 ((MSimCatService)mCatService).update(mCi, mContext, this);
             }
+        } else {
+            if (mCatService != null) {
+                mCatService.dispose();
+            }
+            mCatService = null;
         }
     }
 
