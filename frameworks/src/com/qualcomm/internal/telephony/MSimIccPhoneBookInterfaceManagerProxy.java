@@ -62,7 +62,7 @@ public class MSimIccPhoneBookInterfaceManagerProxy extends IIccPhoneBookMSim.Stu
         }
     }
 
-    public boolean
+    public int
     updateAdnRecordsInEfBySearchOnSubscription(int efid, ContentValues values,
             String pin2, int subscription) throws android.os.RemoteException {
         IccPhoneBookInterfaceManagerProxy iccPbkIntMgrProxy =
@@ -72,7 +72,7 @@ public class MSimIccPhoneBookInterfaceManagerProxy extends IIccPhoneBookMSim.Stu
         } else {
             Log.e(TAG,"updateAdnRecordsInEfBySearchOnSubscription iccPbkIntMgrProxy is" +
                       " null for Subscription:"+subscription);
-            return false;
+            return -2;
         }
     }
 
@@ -161,31 +161,6 @@ public class MSimIccPhoneBookInterfaceManagerProxy extends IIccPhoneBookMSim.Stu
             Log.e(TAG,"getAdnRecordsInEfOnSubscription iccPbkIntMgrProxy is" +
                       "null for Subscription:"+subscription);
             return 0;
-        }
-    }
-
-    public boolean updateUsimAdnRecordsInEfByIndex(int sub,int efid, String newTag,
-            String newPhoneNumber, String[] anrNumbers, String[] emails, int index,
-            String pin2) {
-        try {
-            return updateUsimAdnRecordsInEfByIndexOnSubscription(efid,newTag,newPhoneNumber,anrNumbers,emails,index,pin2,sub);
-        } catch(RemoteException ex){
-            return false;
-        }
-    }
-    
-    public boolean updateUsimAdnRecordsInEfByIndexOnSubscription(int efid, String newTag,
-            String newPhoneNumber, String[] anrNumbers, String[] emails, int index, String pin2,int subscription) throws android.os.RemoteException {
-
-        IccPhoneBookInterfaceManagerProxy iccPbkIntMgrProxy =
-                             getIccPhoneBookInterfaceManagerProxy(subscription);
-        if (iccPbkIntMgrProxy != null) {
-            return iccPbkIntMgrProxy.updateUsimAdnRecordsInEfByIndex(efid,
-                newTag, newPhoneNumber, anrNumbers, emails, index, pin2);
-        } else {
-            Log.e(TAG,"updateUsimAdnRecordsInEfByIndexOnSubscription iccPbkIntMgrProxy is" +
-                      " null for Subscription:"+subscription);
-            return false;
         }
     }
     

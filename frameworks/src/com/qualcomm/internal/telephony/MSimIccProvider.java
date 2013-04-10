@@ -172,12 +172,7 @@ public class MSimIccProvider extends IccProvider {
         mValues.put(STR_NEW_NUMBER,number);
         mValues.put(STR_NEW_EMAILS,emails);
         mValues.put(STR_NEW_ANRS,anrs);
-        boolean success = updateIccRecordInEf(efType, mValues, pin2, subscription);
-
-        if (!success) {
-            return null;
-        }
-
+        int success = updateIccRecordInEf(efType, mValues, pin2, subscription);
         StringBuilder buf = new StringBuilder("content://iccmsim/");
         switch (match) {
             case ADN_SUB1:
@@ -198,7 +193,7 @@ public class MSimIccProvider extends IccProvider {
         }
 
         // TODO: we need to find out the rowId for the newly added record
-        buf.append(0);
+        buf.append(success);
 
         resultUri = Uri.parse(buf.toString());
 
@@ -297,13 +292,9 @@ public class MSimIccProvider extends IccProvider {
         }
 
         if (DBG) log("delete from subscription " + subscription + "mvalues= " + mValues);
-        boolean success = updateIccRecordInEf(efType, mValues, pin2, subscription);
-        if (!success) {
-            return 0;
-        }
-
+        int success = updateIccRecordInEf(efType, mValues, pin2, subscription);
         getContext().getContentResolver().notifyChange(url, null);
-        return 1;
+        return success;
     }
 
     @Override
@@ -337,14 +328,9 @@ public class MSimIccProvider extends IccProvider {
                         "Cannot insert into URL: " + url);
         }
 
-        boolean success = updateIccRecordInEf(efType, values, pin2, subscription);
-
-        if (!success) {
-            return 0;
-        }
-
+        int success = updateIccRecordInEf(efType, values, pin2, subscription);
         getContext().getContentResolver().notifyChange(url, null);
-        return 1;
+        return success;
     }
 
     protected MatrixCursor loadFromEf(int efType, int subscription) {
@@ -380,14 +366,14 @@ public class MSimIccProvider extends IccProvider {
         }
     }
 
-    private boolean
+    private int
     addIccRecordToEf(int efType, String name, String number, String[] emails,
             String pin2, int subscription) {
         if (DBG) log("addIccRecordToEf: efType=" + efType + ", name=" + name +
                 ", number=" + number + ", emails=" + emails +
                 ", subscription=" + subscription);
 
-        boolean success = false;
+        int success = 0;
 
         // TODO: do we need to call getAdnRecordsInEf() before calling
         // updateAdnRecordsInEfBySearch()? In any case, we will leave
@@ -403,12 +389,12 @@ public class MSimIccProvider extends IccProvider {
         return success;
     }
 
-    private boolean
+    private int
     updateIccRecordInEf(int efType, String oldName, String oldNumber,
             String newName, String newNumber, String pin2, int subscription) {
         if (DBG) log("updateIccRecordInEf: efType=" + efType + ", oldname=" + oldName + ", oldnumber=" + oldNumber +
             ", newname=" + newName + ", newnumber=" + newNumber );
-        boolean success = false;
+        int success = 0;
         ContentValues values = new ContentValues();
         values.put(STR_TAG,oldName);
         values.put(STR_NUMBER,oldNumber);
@@ -420,12 +406,12 @@ public class MSimIccProvider extends IccProvider {
         return success;
     }
 
-    private boolean deleteIccRecordFromEf(int efType, String name, String number, String[] emails,
+    private int deleteIccRecordFromEf(int efType, String name, String number, String[] emails,
         String pin2, int subscription) {
         if (DBG) log("deleteIccRecordFromEf: efType=" + efType +
                 ", name=" + name + ", number=" + number + ", emails=" + emails + ", pin2=" + pin2);
 
-        boolean success = false;
+        int success = 0;
 
         ContentValues values = new ContentValues();
         values.put(STR_TAG,name);
@@ -436,11 +422,11 @@ public class MSimIccProvider extends IccProvider {
         if (DBG) log("deleteIccRecordFromEf: " + success);
         return success;
     }
-    private boolean
+    private int
     updateIccRecordInEf(int efType, ContentValues values, String pin2, int subscription) {
         if (DBG) log("updateIccRecordInEf: efType=" + efType + ", values: "+ values
             + ", subscription=" + subscription);
-        boolean success = false;
+        int success = 0;
 
         try {
             IIccPhoneBookMSim iccIpb = IIccPhoneBookMSim.Stub.asInterface(
