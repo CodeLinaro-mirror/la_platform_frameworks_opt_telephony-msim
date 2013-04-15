@@ -19,6 +19,7 @@
 
 package com.qualcomm.internal.telephony;
 
+import android.content.ContentValues;
 import android.os.ServiceManager;
 import android.os.RemoteException;
 import android.util.Log;
@@ -31,6 +32,7 @@ import com.android.internal.telephony.uicc.AdnRecord;
 import java.lang.NullPointerException;
 import java.lang.ArrayIndexOutOfBoundsException;
 import java.util.List;
+import java.util.HashMap;
 
 public class MSimIccPhoneBookInterfaceManagerProxy extends IIccPhoneBookMSim.Stub {
     private static final String TAG = "MSimIccPbkIntMngProxy";
@@ -57,6 +59,20 @@ public class MSimIccPhoneBookInterfaceManagerProxy extends IIccPhoneBookMSim.Stu
             Log.e(TAG,"updateAdnRecordsInEfBySearch iccPbkIntMgrProxy is" +
                       " null for Subscription:"+subscription);
             return false;
+        }
+    }
+
+    public int
+    updateAdnRecordsInEfBySearchOnSubscription(int efid, ContentValues values,
+            String pin2, int subscription) throws android.os.RemoteException {
+        IccPhoneBookInterfaceManagerProxy iccPbkIntMgrProxy =
+                             getIccPhoneBookInterfaceManagerProxy(subscription);
+        if (iccPbkIntMgrProxy != null) {
+            return iccPbkIntMgrProxy.updateAdnRecordsInEfBySearch(efid, values, pin2);
+        } else {
+            Log.e(TAG,"updateAdnRecordsInEfBySearchOnSubscription iccPbkIntMgrProxy is" +
+                      " null for Subscription:"+subscription);
+            return -2;
         }
     }
 
@@ -122,4 +138,66 @@ public class MSimIccPhoneBookInterfaceManagerProxy extends IIccPhoneBookMSim.Stu
     private int getDefaultSubscription() {
         return MSimPhoneFactory.getDefaultSubscription();
     }
+    
+    //Interface add for usim phonebook start
+    public int getSpareAnrCount(int subscription)  throws android.os.RemoteException  {
+        IccPhoneBookInterfaceManagerProxy iccPbkIntMgrProxy =
+                         getIccPhoneBookInterfaceManagerProxy(subscription);
+        if (iccPbkIntMgrProxy != null) {
+            return iccPbkIntMgrProxy.getSpareAnrCount();
+        } else {
+            Log.e(TAG,"getAdnRecordsInEfOnSubscription iccPbkIntMgrProxy is" +
+                      "null for Subscription:"+subscription);
+            return 0;
+        }
+    }
+    
+    public int getSpareEmailCount(int subscription) throws android.os.RemoteException {
+        IccPhoneBookInterfaceManagerProxy iccPbkIntMgrProxy =
+                             getIccPhoneBookInterfaceManagerProxy(subscription);
+        if (iccPbkIntMgrProxy != null) {
+            return iccPbkIntMgrProxy.getSpareEmailCount();
+        } else {
+            Log.e(TAG,"getAdnRecordsInEfOnSubscription iccPbkIntMgrProxy is" +
+                      "null for Subscription:"+subscription);
+            return 0;
+        }
+    }
+    
+    public void setUimLoaderStatus(int subscription,int state)  throws android.os.RemoteException {
+        IccPhoneBookInterfaceManagerProxy iccPbkIntMgrProxy =
+                             getIccPhoneBookInterfaceManagerProxy(subscription);
+        if (iccPbkIntMgrProxy != null) {
+             iccPbkIntMgrProxy.setUimLoaderStatus(state);
+        } else {
+            Log.e(TAG,"getAdnRecordsInEfOnSubscription iccPbkIntMgrProxy is" +
+                      "null for Subscription:"+subscription);
+            
+        }
+    }
+    
+    public int getUimLoaderStatus(int subscription)  throws android.os.RemoteException  {
+        IccPhoneBookInterfaceManagerProxy iccPbkIntMgrProxy =
+                             getIccPhoneBookInterfaceManagerProxy(subscription);
+        if (iccPbkIntMgrProxy != null) {
+            return iccPbkIntMgrProxy.getUimLoaderStatus();
+        } else {
+            Log.e(TAG,"getAdnRecordsInEfOnSubscription iccPbkIntMgrProxy is" +
+                      "null for Subscription:"+subscription);
+            return 0;
+        }
+    }
+    
+    public int getAdnCount(int subscription) throws android.os.RemoteException  {
+        IccPhoneBookInterfaceManagerProxy iccPbkIntMgrProxy =
+                             getIccPhoneBookInterfaceManagerProxy(subscription);
+        if (iccPbkIntMgrProxy != null) {
+            return iccPbkIntMgrProxy.getAdnCount();
+        } else {
+            Log.e(TAG,"getAdnRecordsInEfOnSubscription iccPbkIntMgrProxy is" +
+                      "null for Subscription:"+subscription);
+            return 0;
+        }
+    }
+    //Interface add for usim phonebook end
 }
