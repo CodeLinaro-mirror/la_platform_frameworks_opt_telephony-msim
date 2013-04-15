@@ -278,6 +278,18 @@ public class MSimPhoneFactory extends PhoneFactory {
     }
 
     /* Gets User preferred Data subscription setting*/
+    public static int getUserPreferredDDS(){
+       int userPref = 0;
+       try{
+           userPref = Settings.Global.getInt(sContext.getContentResolver(),
+                    Settings.Global.MULTI_SIM_DATA_CALL_SUBSCRIPTION);
+       }catch(SettingNotFoundException snfe){
+           Log.e(LOG_TAG, "Settings Exception Reading Dual Sim Data Call Values");
+       }
+       return userPref;
+    }
+
+    /* Gets User preferred Data subscription setting*/
     public static int getDataSubscription() {
         int subscription = 0;
 
