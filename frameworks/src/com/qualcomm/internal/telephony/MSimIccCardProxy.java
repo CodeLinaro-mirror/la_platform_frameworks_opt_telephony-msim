@@ -250,17 +250,34 @@ public class MSimIccCardProxy extends IccCardProxy {
                 return;
             }
 
-            Intent intent = new Intent(TelephonyIntents.ACTION_SIM_STATE_CHANGED);
-            intent.addFlags(Intent.FLAG_RECEIVER_REPLACE_PENDING);
-            intent.putExtra(PhoneConstants.PHONE_NAME_KEY, "Phone");
-            intent.putExtra(IccCardConstants.INTENT_KEY_ICC_STATE, value);
-            intent.putExtra(IccCardConstants.INTENT_KEY_LOCKED_REASON, reason);
+            {
+                Intent intent = new Intent(TelephonyIntents.ACTION_SIM_STATE_CHANGED);
+                intent.addFlags(Intent.FLAG_RECEIVER_REPLACE_PENDING);
+                intent.putExtra(PhoneConstants.PHONE_NAME_KEY, "Phone");
+                intent.putExtra(IccCardConstants.INTENT_KEY_ICC_STATE, value);
+                intent.putExtra(IccCardConstants.INTENT_KEY_LOCKED_REASON, reason);
 
-            intent.putExtra(MSimConstants.SUBSCRIPTION_KEY, subId);
-            log("Broadcasting intent ACTION_SIM_STATE_CHANGED " +  value
-                + " reason " + reason + " for subscription : " + subId);
-            ActivityManagerNative.broadcastStickyIntent(intent, READ_PHONE_STATE,
+                intent.putExtra(MSimConstants.SUBSCRIPTION_KEY, subId);
+                log("Broadcasting intent ACTION_SIM_STATE_CHANGED " +  value
+                    + " reason " + reason + " for subscription : " + subId);
+                ActivityManagerNative.broadcastStickyIntent(intent, READ_PHONE_STATE,
+                        UserHandle.USER_ALL);
+            }
+
+            {
+                Intent intent = new Intent(TelephonyIntents.ACTION_SIM_STATE_CHANGED+subId);
+                intent.addFlags(Intent.FLAG_RECEIVER_REPLACE_PENDING);
+                intent.putExtra(PhoneConstants.PHONE_NAME_KEY, "Phone");
+                intent.putExtra(IccCardConstants.INTENT_KEY_ICC_STATE, value);
+                intent.putExtra(IccCardConstants.INTENT_KEY_LOCKED_REASON, reason);
+        
+                intent.putExtra(MSimConstants.SUBSCRIPTION_KEY, subId);
+                log("Broadcasting intent ACTION_SIM_STATE_CHANGED"+subId+" " +  value
+                    + " reason " + reason + " for subscription : " + subId);
+                ActivityManagerNative.broadcastStickyIntent(intent, READ_PHONE_STATE,
                     UserHandle.USER_ALL);
+            }
+
         }
     }
 
