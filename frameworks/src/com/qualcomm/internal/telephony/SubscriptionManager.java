@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2010-12, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2010-13, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -38,6 +38,7 @@ import com.android.internal.telephony.CommandException;
 import com.android.internal.telephony.uicc.UiccController;
 import com.android.internal.telephony.MSimConstants;
 import com.android.internal.telephony.MSimConstants.CardUnavailableReason;
+import com.android.internal.telephony.RIL;
 
 import com.qualcomm.internal.telephony.Subscription.SubscriptionStatus;
 
@@ -49,9 +50,10 @@ import android.os.Message;
 import android.os.Registrant;
 import android.os.RegistrantList;
 import android.provider.Settings;
+import android.provider.Settings.SettingNotFoundException;
 import android.text.TextUtils;
 import android.util.Log;
-
+import android.telephony.MSimTelephonyManager;
 /**
  * Keep track of all the subscription related informations.
  * Includes:
@@ -115,6 +117,8 @@ public class SubscriptionManager extends Handler {
     private static final int EVENT_RADIO_ON = 9;
     private static final int EVENT_RADIO_OFF_OR_NOT_AVAILABLE = 10;
     private static final int EVENT_PROCESS_AVAILABLE_CARDS = 11;
+    private static final int EVENT_SET_PRIORITY_SUBSCRIPTION_DONE = 12;
+    private static final int EVENT_SET_DEFAULT_VOICE_SUBSCRIPTION_DONE = 13;
 
 
     // Set Subscription Return status
@@ -286,6 +290,9 @@ public class SubscriptionManager extends Handler {
                 subId = (Integer)ar.userObj;
                 logd("EVENT_RADIO_ON on SUB: " + subId);
                 mRadioOn[subId] = true;
+                if (isAllRadioOn()) {
+                   sendDefaultSubsInfo();
+                }
                 break;
 
             case EVENT_CARD_INFO_AVAILABLE:
@@ -336,6 +343,14 @@ public class SubscriptionManager extends Handler {
             case EVENT_PROCESS_AVAILABLE_CARDS:
                 Log.d(LOG_TAG, "EVENT_PROCESS_AVAILABLE_CARDS");
                 processAvailableCards();
+                break;
+            case EVENT_SET_PRIORITY_SUBSCRIPTION_DONE:
+                Log.d(LOG_TAG, "EVENT_SET_PRIORITY_SUBSCRIPTION_DONE");
+                processSetPrioritySubscriptionDone((AsyncResult)msg.obj);
+                break;
+            case EVENT_SET_DEFAULT_VOICE_SUBSCRIPTION_DONE:
+                Log.d(LOG_TAG, "EVENT_SET_DEFAULT_VOICE_SUBSCRIPTION_DONE");
+                processSetDefaultVoiceSubscriptionDone((AsyncResult)msg.obj);
                 break;
 
             default:
@@ -685,6 +700,9 @@ public class SubscriptionManager extends Handler {
             MSimPhoneFactory.setVoiceSubscription(activeSub.subId);
             MSimPhoneFactory.setSMSSubscription(activeSub.subId);
             MSimPhoneFactory.setPromptEnabled(false);
+            MSimPhoneFactory.setPrioritySubscription(activeSub.subId);
+            sendDefaultSubsInfo();
+
 
             logd("updateSubPreferences: current defaultSub = "
                     + MSimPhoneFactory.getDefaultSubscription());
@@ -784,6 +802,30 @@ public class SubscriptionManager extends Handler {
         processActivateRequests();
 
         notifyIfAnyNewCardsAvailable();
+    }
+
+    /**
+     * Handles the EVENT_SET_PRIORITY_SUBSCRIPTION_DONE event
+     * @param ar
+     */
+    private void processSetPrioritySubscriptionDone(AsyncResult ar) {
+        if (ar.exception == null) {
+            Log.d(LOG_TAG, "setPrioritySubscriptionDone is success");
+        } else {
+            Log.d(LOG_TAG, "setPrioritySubscriptionDone is failed");
+        }
+    }
+
+    /**
+     * Handles the EVENT_SET_DEFAULT_VOICE_SUBSCRIPTION_DONE event
+     * @param ar
+     */
+    private void processSetDefaultVoiceSubscriptionDone(AsyncResult ar) {
+        if (ar.exception == null) {
+            Log.d(LOG_TAG, "setDefaultVoiceSubscriptionDone is success");
+        } else {
+            Log.d(LOG_TAG, "setDefaultVoiceSubscriptionDone is failed");
+        }
     }
 
     private void notifyIfAnyNewCardsAvailable() {
@@ -1607,5 +1649,17 @@ public class SubscriptionManager extends Handler {
 
     public boolean isSetSubscriptionInProgress() {
         return mSetSubscriptionInProgress;
+    }
+
+    public void sendDefaultSubsInfo () {
+        int prioritySubVal = MSimPhoneFactory.getPrioritySubscription();
+        int defaultVoiceSubVal = MSimPhoneFactory.getVoiceSubscription();
+        Log.d(LOG_TAG, "Multi Sim Subscription Values." + prioritySubVal + defaultVoiceSubVal);
+        Message msgPrioritySub = Message.obtain(this,
+                EVENT_SET_PRIORITY_SUBSCRIPTION_DONE, null);
+        Message msgDefaultVoiceSub = Message.obtain(this,
+                EVENT_SET_DEFAULT_VOICE_SUBSCRIPTION_DONE, null);
+        ((RIL)mCi[0]).setPrioritySub(prioritySubVal, msgPrioritySub);
+        ((RIL)mCi[0]).setDefaultVoiceSub(defaultVoiceSubVal, msgDefaultVoiceSub);
     }
 }
