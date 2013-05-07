@@ -85,7 +85,8 @@ public class MSimCatService extends CatService {
         CatLog.d(this, "Running CAT service on Slotid: " + mSlotId +
                 ". STK app installed:" + mStkAppInstalled);
     }
-
+    
+    @Override
     public void dispose() {
         mHandlerThread.quit();
         mHandlerThread = null;
@@ -175,6 +176,7 @@ public class MSimCatService extends CatService {
      * Handles RIL_UNSOL_STK_SESSION_END unsolicited command from RIL.
      *
      */
+    @Override
     protected void handleSessionEnd() {
         CatLog.d(this, "SESSION END on "+ mSlotId);
 
