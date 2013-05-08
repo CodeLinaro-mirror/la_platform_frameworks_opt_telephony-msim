@@ -201,6 +201,25 @@ public class MSimIccCardProxy extends IccCardProxy {
         }
     }
 
+    protected void updateExternalState() {
+        // when sub deactivated, add deactivated state
+        if (MSimTelephonyManager.getDefault().isMultiSimEnabled() && mUiccApplication == null &&
+                mUiccCard != null && mUiccCard.getCardState() == CardState.CARDSTATE_PRESENT) {
+            setExternalState(State.DEACTIVATED);
+            return;
+        }
+        super.updateExternalState();
+    }
+
+    protected String getIccStateIntentString(State state) {
+        switch (state) {
+            case DEACTIVATED:
+                return IccCardConstants.INTENT_VALUE_ICC_DEACTIVATED;
+            default:
+                return super.getIccStateIntentString(state);
+        }
+    }
+
     void resetProperties() {
         if (mCurrentAppType == UiccController.APP_FAM_3GPP) {
             MSimTelephonyManager.setTelephonyProperty(
