@@ -70,7 +70,7 @@ public class MSimCatService extends CatService {
         mCmdIf.setOnCatEvent(this, MSG_ID_EVENT_NOTIFY, null);
         mCmdIf.setOnCatCallSetUp(this, MSG_ID_CALL_SETUP, null);
         //mCmdIf.setOnSimRefresh(this, MSG_ID_REFRESH, null);
-
+        mCmdIf.reportStkServiceIsRunning(null);
         mIccRecords = ir;
         mUiccApplication = ca;
 
