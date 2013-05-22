@@ -139,8 +139,17 @@ public class MSimPhoneFactory extends PhoneFactory {
                         networkModes[i] = preferredNetworkMode;
                     }
                     Log.i(LOG_TAG, "Network Mode set to " + Integer.toString(networkModes[i]));
-                    sCommandsInterfaces[i] = new RIL(context, networkModes[i],
-                            cdmaSubscription, i);
+                    if(i>0){
+                        try {
+                            Thread.sleep(150);
+                        } catch (InterruptedException er) {
+                        }
+                        sCommandsInterfaces[i] = new RIL(context, networkModes[i],
+                                cdmaSubscription, i);
+                    }else{
+                        sCommandsInterfaces[i] = new RIL(context, networkModes[i],
+                        cdmaSubscription, i);
+                    }
                 }
 
                 // Instantiate MSimUiccController so that all other classes can just call getInstance()
