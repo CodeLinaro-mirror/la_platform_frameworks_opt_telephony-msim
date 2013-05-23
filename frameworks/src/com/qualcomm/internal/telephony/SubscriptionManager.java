@@ -850,7 +850,7 @@ public class SubscriptionManager extends Handler {
             if ((userSub.subStatus == SubscriptionStatus.SUB_ACTIVATED)
                     && (currentSub.subStatus != SubscriptionStatus.SUB_ACTIVATED)
                     && (cardSubInfo.hasSubscription(userSub))
-                    && !isPresentInActivatePendingList(userSub)){
+                    && !isPresentInActivatePendingList(userSub,cardIndex)){
                 logd("updateActivatePendingList: subId = " + subId + " need to activate!!!");
 
                 // Need to activate this Subscription!!! - userSub.subId
@@ -934,12 +934,15 @@ public class SubscriptionManager extends Handler {
         notifyIfAnyNewCardsAvailable();
     }
 
-    private boolean isPresentInActivatePendingList(Subscription userSub) {
-        for (SubscriptionId sub: SubscriptionId.values()) {
-            Subscription actPendingSub = mActivatePending.get(sub);
-            if (userSub != null && userSub.isSame(actPendingSub)) {
-                return true;
-            }
+    private boolean isPresentInActivatePendingList(Subscription userSub, int cardIndex) {
+        Subscription actPendingSub = mActivatePending.get(cardIndex);
+        logd("isPresentInActivatePendingList()");
+        if(actPendingSub != null){
+            logd("isPresentInActivatePendingList: actPendingSub["
+                    + cardIndex+"] is "+actPendingSub);
+        }
+        if (userSub != null && userSub.isSame(actPendingSub)) {
+            return true;
         }
         return false;
     }

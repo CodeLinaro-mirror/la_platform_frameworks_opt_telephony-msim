@@ -69,6 +69,7 @@ public class MSimCatService extends CatService {
         mCmdIf.setOnCatProactiveCmd(this, MSG_ID_PROACTIVE_COMMAND, null);
         mCmdIf.setOnCatEvent(this, MSG_ID_EVENT_NOTIFY, null);
         mCmdIf.setOnCatCallSetUp(this, MSG_ID_CALL_SETUP, null);
+        mCmdIf.reportStkServiceIsRunning(null);
         //mCmdIf.setOnSimRefresh(this, MSG_ID_REFRESH, null);
 
         mIccRecords = ir;
@@ -85,7 +86,8 @@ public class MSimCatService extends CatService {
         CatLog.d(this, "Running CAT service on Slotid: " + mSlotId +
                 ". STK app installed:" + mStkAppInstalled);
     }
-
+    
+    @Override
     public void dispose() {
         mHandlerThread.quit();
         mHandlerThread = null;
@@ -175,6 +177,7 @@ public class MSimCatService extends CatService {
      * Handles RIL_UNSOL_STK_SESSION_END unsolicited command from RIL.
      *
      */
+    @Override
     protected void handleSessionEnd() {
         CatLog.d(this, "SESSION END on "+ mSlotId);
 
