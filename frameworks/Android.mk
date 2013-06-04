@@ -5,6 +5,7 @@ include $(CLEAR_VARS)
 
 LOCAL_JAVA_LIBRARIES := telephony-common framework
 LOCAL_AIDL_INCLUDES := $(LOCAL_PATH)/src
+LOCAL_JAVA_LIBRARIES += com.qrd.plugin.feature_query
 
 #LOCAL_SRC_FILES := \
 #	src/com/qualcomm/internal/telephony/msim/IPhoneSubInfoMSim.aidl
