@@ -33,6 +33,10 @@ import com.android.internal.telephony.uicc.IccFileHandler;
 import com.android.internal.telephony.uicc.IccRecords;
 import com.android.internal.telephony.uicc.UiccCardApplication;
 
+import com.android.internal.telephony.uicc.IccCardApplicationStatus.AppType;
+import com.qrd.plugin.feature_query.FeatureQuery;
+
+
 /**
  * Class that implements SIM Toolkit Telephony Service. Interacts with the RIL
  * and application.
@@ -45,6 +49,12 @@ public class MSimCatService extends CatService {
     private HandlerThread mHandlerThread;
     private int mSlotId;
     private CardState mCardState = CardState.CARDSTATE_ABSENT;
+
+    private AppType [] mAppType={AppType.APPTYPE_USIM,AppType.APPTYPE_SIM,};
+    static final int  CARD_APP_TYPE_UNKNOWN=0;
+    static final int  CARD_APP_TYPE_SIM=1;
+    static final int  CARD_APP_TYPE_USIM=2;
+    static final int  CARD_APP_TYPE_RUIM=3;
 
     /* For multisim catservice should not be singleton */
     private MSimCatService(CommandsInterface ci, UiccCardApplication ca, IccRecords ir,
@@ -160,6 +170,14 @@ public class MSimCatService extends CatService {
                 mIccRecords.registerForRecordsLoaded(this, MSG_ID_ICC_RECORDS_LOADED, null);
                 CatLog.d(this, "registerForReady slotid: " + mSlotId + "instance : " + this);
                 mUiccApplication.registerForReady(this, MSG_ID_SIM_READY, null);
+
+                if (ca != null) {
+                    mAppType[mSlotId]=ca.getType();
+                    CatLog.d(this, "updateIccAvailability() mAppType[ "+mSlotId+" ]= "+mAppType[mSlotId]);
+                } else {
+                    CatLog.d(this, "UiccApplication is null");
+                }
+
             }
         }
     }
@@ -169,6 +187,25 @@ public class MSimCatService extends CatService {
         Intent intent = new Intent(AppInterface.CAT_CMD_ACTION);
         intent.putExtra("STK CMD", cmdMsg);
         intent.putExtra("SLOT_ID", mSlotId);
+
+         if(FeatureQuery.FEATURE_USE_CU_USAT_STK_STYLE)
+         {
+             if(mAppType[mSlotId]==AppType.APPTYPE_SIM)
+             {
+                 intent.putExtra("CARD_TYPE",CARD_APP_TYPE_SIM);
+             }
+             else if(mAppType[mSlotId]==AppType.APPTYPE_USIM)
+             {
+                 intent.putExtra("CARD_TYPE", CARD_APP_TYPE_USIM);
+             }
+             else
+             {
+                 intent.putExtra("CARD_TYPE",CARD_APP_TYPE_UNKNOWN);
+             }
+         }
+
+        CatLog.d(this, "Sending CmdMsg: "+cmdMsg+ " on slotid: "+ mSlotId);
+        CatLog.d(this,  "mIccRecords.getCardApplication().getType() "+mAppType[mSlotId]);
         CatLog.d(this, "Sending CmdMsg: " + cmdMsg+ " on slotid:" + mSlotId);
         mContext.sendBroadcast(intent);
     }

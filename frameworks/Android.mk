@@ -3,7 +3,8 @@ LOCAL_PATH := $(call my-dir)
 
 include $(CLEAR_VARS)
 
-LOCAL_JAVA_LIBRARIES := telephony-common framework
+LOCAL_JAVA_LIBRARIES := telephony-common framework com.qrd.plugin.feature_query
+
 LOCAL_AIDL_INCLUDES := $(LOCAL_PATH)/src
 
 #LOCAL_SRC_FILES := \
