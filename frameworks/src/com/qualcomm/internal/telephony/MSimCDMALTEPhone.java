@@ -431,7 +431,7 @@ public class MSimCDMALTEPhone extends CDMALTEPhone {
 
     @Override
     protected void setCardInPhoneBook() {
-        if (mUiccController == null ) {
+        if (mUiccController == null || mSubscriptionData == null) {
             return;
         }
 

@@ -306,7 +306,7 @@ public class MSimGSMPhone extends GSMPhone {
 
     @Override
     protected void setCardInPhoneBook() {
-        if (mUiccController == null ) {
+        if (mUiccController == null || mSubscriptionData == null) {
             return;
         }
 
