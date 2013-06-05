@@ -40,6 +40,10 @@ import com.android.internal.telephony.MSimConstants;
 import com.android.internal.telephony.MSimConstants.CardUnavailableReason;
 
 import com.qualcomm.internal.telephony.Subscription.SubscriptionStatus;
+import com.android.internal.telephony.PhoneConstants;
+import com.android.internal.telephony.DctConstants;
+import com.android.internal.telephony.Phone;
+import android.provider.Settings.SettingNotFoundException;
 
 import android.content.Context;
 import android.content.Intent;
@@ -48,9 +52,12 @@ import android.os.Handler;
 import android.os.Message;
 import android.os.Registrant;
 import android.os.RegistrantList;
+import android.os.SystemProperties;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.Log;
+
+import com.qrd.plugin.feature_query.FeatureQuery;
 
 /**
  * Keep track of all the subscription related informations.
@@ -115,7 +122,8 @@ public class SubscriptionManager extends Handler {
     private static final int EVENT_RADIO_ON = 9;
     private static final int EVENT_RADIO_OFF_OR_NOT_AVAILABLE = 10;
     private static final int EVENT_PROCESS_AVAILABLE_CARDS = 11;
-
+    private static final int EVENT_SET_PREFERRED_NETWORK_TYPE = 12;
+    private static final int EVENT_GET_PREFERRED_NETWORK_TYPE = 13;
 
     // Set Subscription Return status
     public static final String SUB_ACTIVATE_SUCCESS = "ACTIVATE SUCCESS";
@@ -338,6 +346,39 @@ public class SubscriptionManager extends Handler {
                 processAvailableCards();
                 break;
 
+            case EVENT_SET_PREFERRED_NETWORK_TYPE:
+                ar = (AsyncResult) msg.obj;
+                if (ar.exception != null) {
+                    Log.d(LOG_TAG,"EVENT_SET_PREFERRED_NETWORK_TYPE failed: ar.exception="+ar.exception);
+                } else {
+                    Log.d(LOG_TAG,"EVENT_SET_PREFERRED_NETWORK_TYPE succeed");
+               }
+               enableDataAfterSetNWMode();
+               break;
+
+            case EVENT_GET_PREFERRED_NETWORK_TYPE:
+                ar = (AsyncResult) msg.obj;
+                boolean needSetNWMode =  false;
+                if (ar.exception == null) {
+                    int type = ((int[])ar.result)[0];
+                    int mode =  android.provider.Settings.System.getInt(
+                            MSimPhoneFactory.getPhone(0).getContext().getContentResolver(),
+                            android.provider.Settings.System.SLOT1_USER_PRE_MODE, -1);
+
+                    Log.d(LOG_TAG,"current network preferred mode: type="+type+" DB mode="+mode);
+                    if (type == Phone.NT_MODE_GSM_ONLY && type != mode) {
+                        MSimPhoneFactory.getPhone(0).setPreferredNetworkType(mode,
+                            obtainMessage(EVENT_SET_PREFERRED_NETWORK_TYPE));
+                        Log.d(LOG_TAG,"send request to set to "+mode);
+                        needSetNWMode = true;
+                    }
+                } else {
+                    // Weird state, disable the setting
+                    Log.i(LOG_TAG, "get preferred network type, exception="+ar.exception);
+                }
+                if (needSetNWMode == false)
+                    enableDataAfterSetNWMode();
+                break;
             default:
                 break;
         }
@@ -426,6 +467,9 @@ public class SubscriptionManager extends Handler {
             // Update the DCT corresponds to the new DDS.
             MSimProxyManager.getInstance().updateDataConnectionTracker(mCurrentDds);
 
+            if (restoreGsmPhoneNWModeIfNeed())
+                return;
+
             // Enable the data connectivity on new dds.
             logd("setDataSubscriptionSource is Successful"
                     + "  Enable Data Connectivity on Subscription " + mCurrentDds);
@@ -447,6 +491,52 @@ public class SubscriptionManager extends Handler {
             mSetDdsCompleteMsg = null;
         }
     }
+
+    private boolean restoreGsmPhoneNWModeIfNeed() {
+        boolean gtaEnabled = SystemProperties.getBoolean("ril.gta.enabled", true);
+
+        if (!gtaEnabled) {
+            return false;
+        }
+
+        if (mCurrentDds == 0
+            && MSimPhoneFactory.getPhone(0).getPhoneType() == PhoneConstants.PHONE_TYPE_GSM
+            && FeatureQuery.FEATURE_GSM_TUNE_AWAY) {
+            int mode =  android.provider.Settings.System.getInt(
+                    MSimPhoneFactory.getPhone(0).getContext().getContentResolver(),
+                    android.provider.Settings.System.SLOT1_USER_PRE_MODE, -1);
+
+            if (mode != -1) {
+                // query current network mode and then deside whether a restore is need
+                // restore previous user-selected slot1's preferred network mode
+                MSimPhoneFactory.getPhone(0).getPreferredNetworkType(
+                            obtainMessage(EVENT_GET_PREFERRED_NETWORK_TYPE));
+                Log.d(LOG_TAG,"restoreGsmPhoneNWModeIfNeed sent EVENT_GET_PREFERRED_NETWORK_TYPE");
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void enableDataAfterSetNWMode() {
+        // Enable the data connectivity on new dds.
+        logd("enableDataAfterSetNWMode"
+                + "  Enable Data Connectivity on Subscription " + mCurrentDds);
+        MSimProxyManager.getInstance().enableDataConnectivity(mCurrentDds);
+        mDataActive = true;
+
+        // Reset the flag.
+        mDisableDdsInProgress = false;
+
+        // Send the message back to callee.
+        if (mSetDdsCompleteMsg != null) {
+            AsyncResult.forMessage(mSetDdsCompleteMsg, true, null);
+            logd("Enable Data Connectivity Done!! Sending the cnf back!");
+            mSetDdsCompleteMsg.sendToTarget();
+            mSetDdsCompleteMsg = null;
+        }
+    }
+
 
     /**
      * Handles the EVENT_CLEANUP_DATA_CONNECTION_DONE.

@@ -27,6 +27,7 @@ import android.os.Message;
 import android.os.RegistrantList;
 import android.provider.Settings;
 import android.util.Log;
+import android.os.SystemProperties;
 
 import com.android.internal.telephony.ApnContext;
 import com.android.internal.telephony.DataConnection;
@@ -41,10 +42,12 @@ import com.android.internal.telephony.DctConstants;
 import com.android.internal.telephony.PhoneConstants;
 import com.android.internal.telephony.ApnSetting;
 import com.android.internal.telephony.DataProfile;
+import com.android.internal.telephony.IccCardConstants.State;
 
 import java.util.ArrayList;
 import java.util.Collection;
 
+import com.qrd.plugin.feature_query.FeatureQuery;
 /**
  * This file is used to handle Multi sim case
  * Functions are overriden to register and notify data disconnect
@@ -63,6 +66,7 @@ public final class MSimGsmDataConnectionTracker extends GsmDataConnectionTracker
     private RegistrantList mAllDataDisconnectedRegistrants = new RegistrantList();
 
     protected int mDisconnectPendingCount = 0;
+    private int mPreviousType = Phone.NT_MODE_WCDMA_PREF;
 
     MSimGsmDataConnectionTracker(PhoneBase p) {
         super(p);
@@ -116,12 +120,38 @@ public final class MSimGsmDataConnectionTracker extends GsmDataConnectionTracker
             loge("Ignore GSM msgs since GSM phone is not the current DDS");
             return;
         }
+        AsyncResult ar;
         switch (msg.what) {
             case DctConstants.EVENT_SET_INTERNAL_DATA_ENABLE:
                 boolean enabled = (msg.arg1 == DctConstants.ENABLED) ? true : false;
                 onSetInternalDataEnabled(enabled, (Message) msg.obj);
                 break;
-
+            case DctConstants.EVENT_SET_PREFERRED_NETWORK_TYPE:
+                ar = (AsyncResult) msg.obj;
+                if (ar.exception != null) {
+                    log("EVENT_SET_PREFERRED_NETWORK_TYPE failed: ar.exception="+ar.exception);
+                } else {
+                    log("EVENT_SET_PREFERRED_NETWORK_TYPE succeed, record type="+mPreviousType);
+                    android.provider.Settings.System.putInt(mPhone.getContext().getContentResolver(),
+                                android.provider.Settings.System.SLOT1_USER_PRE_MODE, mPreviousType);
+                }
+                break;
+            case DctConstants.EVENT_GET_PREFERRED_NETWORK_TYPE:
+                log("EVENT_GET_PREFERRED_NETWORK_TYPE");
+                ar = (AsyncResult) msg.obj;
+                if (ar.exception == null) {
+                    mPreviousType= ((int[])ar.result)[0];
+                    log("current network preferred mode: type= " + mPreviousType);
+                    if (mPreviousType != Phone.NT_MODE_GSM_ONLY) {
+                        MSimPhoneFactory.getPhone(0).setPreferredNetworkType(Phone.NT_MODE_GSM_ONLY,
+                            obtainMessage(DctConstants.EVENT_SET_PREFERRED_NETWORK_TYPE));
+                        log("send request to set to GSM only");
+                    }
+                } else {
+                    // Weird state, disable the setting
+                    Log.i(LOG_TAG, "get preferred network type, exception="+ar.exception);
+                }
+                break;
             default:
                 super.handleMessage(msg);
         }
@@ -333,6 +363,23 @@ public final class MSimGsmDataConnectionTracker extends GsmDataConnectionTracker
 
     @Override
     protected void onDataSetupComplete(AsyncResult ar) {
+        if (DBG) log("onDataSetupComplete");
+        if (isDataSetupCompleteOk(ar)) {
+            if (DBG)
+                log("Setup Data Complete result ok");
+            // GTA
+            boolean gtaEnabled = SystemProperties.getBoolean("ril.gta.enabled", true);
+            if ( 0 != mPhone.getSubscription()
+                    && MSimPhoneFactory.getPhone(0).getIccCard().getState() != State.ABSENT
+                    && MSimPhoneFactory.getPhone(0).getIccCard().getState() != State.UNKNOWN
+                    && MSimPhoneFactory.getPhone(0).getPhoneType() == PhoneConstants.PHONE_TYPE_GSM
+                    && gtaEnabled && FeatureQuery.FEATURE_GSM_TUNE_AWAY) {
+                // first check the current slot1's network preferred mode
+                MSimPhoneFactory.getPhone(0).getPreferredNetworkType(
+                            obtainMessage(DctConstants.EVENT_GET_PREFERRED_NETWORK_TYPE));
+                log("onDataSetupComplete sent EVENT_GET_PREFERRED_NETWORK_TYPE gtaEnabled is:" + gtaEnabled);
+            }
+        }
         super.onDataSetupComplete(ar);
 
         /* If flag is set to false after SETUP_DATA_CALL is invoked, we need
