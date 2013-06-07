@@ -22,6 +22,7 @@ package com.qualcomm.internal.telephony;
 import android.content.Intent;
 import android.net.Uri;
 import android.provider.Telephony.Sms.Intents;
+import android.telephony.SmsCbMessage;
 import android.util.Log;
 
 import com.android.internal.telephony.uicc.UiccController;
@@ -87,5 +88,27 @@ final class MSimGsmSMSDispatcher extends GsmSMSDispatcher {
         intent.putExtra(MSimConstants.SUBSCRIPTION_KEY,
                  mPhone.getSubscription()); //Subscription information to be passed in an intent
         dispatch(intent, RECEIVE_SMS_PERMISSION);
+    }
+
+    /**
+     * Dispatches cell broadcast  to interested applications
+     *
+     * @param message The destination message of cell broadcast
+     */
+    @Override
+    protected void dispatchBroadcastMessage(SmsCbMessage message) {
+        if (message.isEmergencyMessage()) {
+            Intent intent = new Intent(Intents.SMS_EMERGENCY_CB_RECEIVED_ACTION);
+            intent.putExtra("message", message);
+            intent.putExtra(MSimConstants.SUBSCRIPTION_KEY,
+                    mPhone.getSubscription()); //Subscription information to be passed in an intent
+            dispatch(intent, RECEIVE_EMERGENCY_BROADCAST_PERMISSION);
+        } else {
+            Intent intent = new Intent(Intents.SMS_CB_RECEIVED_ACTION);
+            intent.putExtra("message", message);
+            intent.putExtra(MSimConstants.SUBSCRIPTION_KEY,
+                    mPhone.getSubscription()); //Subscription information to be passed in an intent
+            dispatch(intent, RECEIVE_SMS_PERMISSION);
+        }
     }
 }
