@@ -49,6 +49,7 @@ import android.os.Handler;
 import android.os.Message;
 import android.os.Registrant;
 import android.os.RegistrantList;
+import android.os.SystemProperties;
 import android.provider.Settings;
 import android.provider.Settings.SettingNotFoundException;
 import android.text.TextUtils;
@@ -937,14 +938,16 @@ public class SubscriptionManager extends Handler {
      * Starts the SetSubscription activity.
      */
     void notifyNewCardsAvailable() {
-        logd("notifyNewCardsAvailable" );
-        Intent setSubscriptionIntent = new Intent(Intent.ACTION_MAIN);
-        setSubscriptionIntent.setClassName("com.android.phone",
-                "com.android.phone.SetSubscription");
-        setSubscriptionIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        setSubscriptionIntent.putExtra("NOTIFY_NEW_CARD_AVAILABLE", true);
+        if (SystemProperties.getBoolean("persist.env.phone.newsim", false)) {
+            logd("notifyNewCardsAvailable");
+            Intent setSubscriptionIntent = new Intent(Intent.ACTION_MAIN);
+            setSubscriptionIntent.setClassName("com.android.phone",
+                    "com.android.phone.SetSubscription");
+            setSubscriptionIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            setSubscriptionIntent.putExtra("NOTIFY_NEW_CARD_AVAILABLE", true);
 
-        mContext.startActivity(setSubscriptionIntent);
+            mContext.startActivity(setSubscriptionIntent);
+        }
     }
 
     private boolean isAllRadioOn() {
