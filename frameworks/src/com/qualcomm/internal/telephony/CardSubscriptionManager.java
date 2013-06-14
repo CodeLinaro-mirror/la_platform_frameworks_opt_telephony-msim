@@ -45,6 +45,7 @@ import com.android.internal.telephony.uicc.IccUtils;
 import com.android.internal.telephony.uicc.UiccCard;
 import com.android.internal.telephony.uicc.UiccController;
 import com.android.internal.telephony.uicc.UiccCardApplication;
+import com.android.internal.telephony.TelephonyIntents;
 
 import android.content.Context;
 import android.os.AsyncResult;
@@ -53,7 +54,7 @@ import android.os.Message;
 import android.os.Registrant;
 import android.os.RegistrantList;
 import android.util.Log;
-
+import android.content.Intent;
 
 /**
  * Keep track of complete info of both the cards including the ICCID.
@@ -149,6 +150,7 @@ public class CardSubscriptionManager extends Handler {
 
 
     private CommandsInterface[] mCi;
+    private Context mContext;
     private MSimUiccController mUiccController;
     private boolean[] mRadioOn = {false, false};
     private int mUpdateUiccStatusContext = 0;
@@ -184,7 +186,7 @@ public class CardSubscriptionManager extends Handler {
 
         mCi = ci;
         mUiccController = uiccManager;
-
+        mContext = context;
         for (int i = 0; i < mCi.length; i++) {
             // Register for Subscription ready event for both the subscriptions.
             Integer slot = new Integer(i);
@@ -264,7 +266,14 @@ public class CardSubscriptionManager extends Handler {
                     && (slot >= 0 && slot < MSimConstants.RIL_MAX_CARDS)) {
                 resetCardInfo(slot);
                 notifyCardInfoNotAvailable(slot, CardUnavailableReason.REASON_SIM_REFRESH_RESET);
+            }else if ((state.refreshResult == IccRefreshResponse.REFRESH_RESULT_FILE_UPDATE ||
+                state.refreshResult == IccRefreshResponse.REFRESH_RESULT_INIT)) {
+                Intent intent = new Intent(TelephonyIntents.ACTION_SIM_REFRESH_UPDATE);
+                intent.putExtra(MSimConstants.SUBSCRIPTION_KEY, slot);
+                logd("Broadcasting intent ACTION_SIM_REFRESH_UPDATE " + "at slot : " + slot);
+                mContext.sendBroadcast(intent,null);
             }
+            
         } else {
             loge("processSimRefresh received without input");
         }
@@ -736,7 +745,7 @@ public class CardSubscriptionManager extends Handler {
         }
         return true;
     }
-
+    
     private void logd(String string) {
         Log.d(LOG_TAG, string);
     }
