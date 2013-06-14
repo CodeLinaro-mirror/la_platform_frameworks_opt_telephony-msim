@@ -23,15 +23,20 @@ package com.qualcomm.internal.telephony;
 import android.content.Intent;
 import android.net.Uri;
 import android.provider.Telephony.Sms.Intents;
+import android.telephony.SmsCbMessage;
+import android.telephony.cdma.CdmaSmsCbProgramData;
 import android.util.Log;
 
 import com.android.internal.telephony.cdma.CdmaSMSDispatcher;
 import com.android.internal.telephony.cdma.CDMAPhone;
+import com.android.internal.telephony.cdma.SmsMessage;
 import com.android.internal.telephony.MSimConstants;
 import com.android.internal.telephony.PhoneBase;
 import com.android.internal.telephony.SmsStorageMonitor;
 import com.android.internal.telephony.SmsUsageMonitor;
 import com.android.internal.telephony.ImsSMSDispatcher;
+
+import java.util.ArrayList;
 
 final class MSimCdmaSMSDispatcher extends CdmaSMSDispatcher {
 
@@ -71,5 +76,48 @@ final class MSimCdmaSMSDispatcher extends CdmaSMSDispatcher {
         intent.putExtra(MSimConstants.SUBSCRIPTION_KEY,
                  mPhone.getSubscription()); //Subscription information to be passed in an intent
         dispatch(intent, RECEIVE_SMS_PERMISSION);
+    }
+
+    /**
+     * Dispatches cell broadcast  to interested applications
+     *
+     * @param message The destination message of cell broadcast
+     */
+    @Override
+    protected void dispatchBroadcastMessage(SmsCbMessage message) {
+        if (message.isEmergencyMessage()) {
+            Intent intent = new Intent(Intents.SMS_EMERGENCY_CB_RECEIVED_ACTION);
+            intent.putExtra("message", message);
+            intent.putExtra(MSimConstants.SUBSCRIPTION_KEY,
+                    mPhone.getSubscription()); //Subscription information to be passed in an intent
+            dispatch(intent, RECEIVE_EMERGENCY_BROADCAST_PERMISSION);
+        } else {
+            Intent intent = new Intent(Intents.SMS_CB_RECEIVED_ACTION);
+            intent.putExtra("message", message);
+            intent.putExtra(MSimConstants.SUBSCRIPTION_KEY,
+                    mPhone.getSubscription()); //Subscription information to be passed in an intent
+            dispatch(intent, RECEIVE_SMS_PERMISSION);
+        }
+    }
+
+    /**
+     * Dispatch service category program data to the CellBroadcastReceiver app, which filters
+     * the broadcast alerts to display.
+     * @param sms the SMS message containing one or more
+     * {@link android.telephony.cdma.CdmaSmsCbProgramData} objects.
+     */
+    protected void handleServiceCategoryProgramData(SmsMessage sms) {
+        ArrayList<CdmaSmsCbProgramData> programDataList = sms.getSmsCbProgramData();
+        if (programDataList == null) {
+            Log.e(TAG, "handleServiceCategoryProgramData: program data list is null!");
+            return;
+        }
+
+        Intent intent = new Intent(Intents.SMS_SERVICE_CATEGORY_PROGRAM_DATA_RECEIVED_ACTION);
+        intent.putExtra(MSimConstants.SUBSCRIPTION_KEY,
+                mPhone.getSubscription()); //Subscription information to be passed in an intent
+        intent.putExtra("sender", sms.getOriginatingAddress());
+        intent.putParcelableArrayListExtra("program_data", programDataList);
+        dispatch(intent, RECEIVE_SMS_PERMISSION, mScpResultsReceiver);
     }
 }
