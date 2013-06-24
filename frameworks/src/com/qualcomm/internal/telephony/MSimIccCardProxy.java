@@ -39,6 +39,7 @@ import android.os.Message;
 import android.os.UserHandle;
 import android.util.Log;
 import android.telephony.MSimTelephonyManager;
+import android.telephony.ServiceState;
 
 import com.android.internal.telephony.CommandsInterface;
 import com.android.internal.telephony.MccTable;
@@ -93,6 +94,28 @@ public class MSimIccCardProxy extends IccCardProxy {
     public void dispose() {
         super.dispose();
         resetProperties();
+    }
+
+    /*
+    * The card application that the external world sees will be based on the
+    * voice radio technology only!
+    */
+    @Override
+    public void setVoiceRadioTech(int radioTech) {
+        synchronized (mLock) {
+            if (DBG) {
+                log("Setting radio tech " + ServiceState.rilRadioTechnologyToString(radioTech));
+            }
+            if (ServiceState.isGsm(radioTech)) {
+                mCurrentAppType = UiccController.APP_FAM_3GPP;
+            } else if (ServiceState.isCdma(radioTech)){
+                mCurrentAppType = UiccController.APP_FAM_3GPP2;
+            } else {
+                //Do not consider UNKNOWN radiotech for MultiSIM cases.
+                return;
+            }
+            updateQuietMode();
+        }
     }
 
     @Override
