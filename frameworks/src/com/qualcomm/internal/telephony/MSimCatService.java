@@ -50,7 +50,7 @@ public class MSimCatService extends CatService {
     private int mSlotId;
     private CardState mCardState = CardState.CARDSTATE_ABSENT;
 
-    private AppType [] mAppType={AppType.APPTYPE_USIM,AppType.APPTYPE_SIM,};
+    private AppType [] mAppType={AppType.APPTYPE_UNKNOWN,AppType.APPTYPE_UNKNOWN,};
     static final int  CARD_APP_TYPE_UNKNOWN=0;
     static final int  CARD_APP_TYPE_SIM=1;
     static final int  CARD_APP_TYPE_USIM=2;
@@ -187,6 +187,44 @@ public class MSimCatService extends CatService {
         Intent intent = new Intent(AppInterface.CAT_CMD_ACTION);
         intent.putExtra("STK CMD", cmdMsg);
         intent.putExtra("SLOT_ID", mSlotId);
+         if(FeatureQuery.FEATURE_USE_CU_USAT_STK_STYLE)
+         {
+             if(mAppType[mSlotId]==AppType.APPTYPE_UNKNOWN)
+             {
+                 if (mUiccApplication != null) {
+                     mAppType[mSlotId]=mUiccApplication.getType();
+                     CatLog.d(this, " broadcastCatCmdIntent mAppType[ "+mSlotId+" ]= "+mAppType[mSlotId]);
+                 } else {
+                     CatLog.d(this, "broadcastCatCmdIntent UiccApplication is null");
+                 }
+             }
+             if(mAppType[mSlotId]==AppType.APPTYPE_SIM)
+             {
+                 intent.putExtra("CARD_TYPE",CARD_APP_TYPE_SIM);
+             }
+             else if(mAppType[mSlotId]==AppType.APPTYPE_USIM)
+             {
+                 intent.putExtra("CARD_TYPE", CARD_APP_TYPE_USIM);
+             }
+             else
+             {
+                 intent.putExtra("CARD_TYPE",CARD_APP_TYPE_UNKNOWN);
+             }
+         }
+        CatLog.d(this, "Sending CmdMsg: "+cmdMsg+ " on slotid: "+ mSlotId);
+        CatLog.d(this,  "mIccRecords.getCardApplication().getType() "+mAppType[mSlotId]);
+        CatLog.d(this, "Sending CmdMsg1: " + cmdMsg+ " on slotid:" + mSlotId);
+        mContext.sendBroadcast(intent);
+    }
+    /**
+     * Handles RIL_UNSOL_STK_SESSION_END unsolicited command from RIL.
+     *
+     */
+    @Override
+    protected void handleSessionEnd() {
+        CatLog.d(this, "SESSION END on "+ mSlotId);
+        mCurrntCmd = mMenuCmd;
+        Intent intent = new Intent(AppInterface.CAT_SESSION_END_ACTION);
 
          if(FeatureQuery.FEATURE_USE_CU_USAT_STK_STYLE)
          {
@@ -204,22 +242,6 @@ public class MSimCatService extends CatService {
              }
          }
 
-        CatLog.d(this, "Sending CmdMsg: "+cmdMsg+ " on slotid: "+ mSlotId);
-        CatLog.d(this,  "mIccRecords.getCardApplication().getType() "+mAppType[mSlotId]);
-        CatLog.d(this, "Sending CmdMsg: " + cmdMsg+ " on slotid:" + mSlotId);
-        mContext.sendBroadcast(intent);
-    }
-
-    /**
-     * Handles RIL_UNSOL_STK_SESSION_END unsolicited command from RIL.
-     *
-     */
-    @Override
-    protected void handleSessionEnd() {
-        CatLog.d(this, "SESSION END on "+ mSlotId);
-
-        mCurrntCmd = mMenuCmd;
-        Intent intent = new Intent(AppInterface.CAT_SESSION_END_ACTION);
         intent.putExtra("SLOT_ID", mSlotId);
         mContext.sendBroadcast(intent);
     }
