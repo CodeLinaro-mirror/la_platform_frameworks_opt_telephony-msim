@@ -44,12 +44,14 @@ import android.telephony.ServiceState;
 import com.android.internal.telephony.CommandsInterface;
 import com.android.internal.telephony.MccTable;
 import com.android.internal.telephony.MSimConstants;
+import com.android.internal.telephony.MSimTelephonyProperties;
 import com.android.internal.telephony.Phone;
 import com.android.internal.telephony.TelephonyIntents;
 import com.android.internal.telephony.uicc.IccCardProxy;
 import com.android.internal.telephony.uicc.IccRecords;
 import com.android.internal.telephony.IccCardConstants;
 import com.android.internal.telephony.IccCardConstants.State;
+import com.android.internal.telephony.uicc.IccCardApplicationStatus.AppType;
 import com.android.internal.telephony.uicc.IccCardStatus.CardState;
 import com.android.internal.telephony.uicc.SIMRecords;
 import com.android.internal.telephony.uicc.UiccCard;
@@ -254,6 +256,8 @@ public class MSimIccCardProxy extends IccCardProxy {
             MSimTelephonyManager.setTelephonyProperty(
                     PROPERTY_ICC_OPERATOR_ALPHA, mCardIndex, "");
          }
+         MSimTelephonyManager.setTelephonyProperty(MSimTelephonyProperties.PROPERTY_ICC_APP_TYPE,
+                 mCardIndex,"");
     }
 
     private void updateStateProperty() {
@@ -261,8 +265,30 @@ public class MSimIccCardProxy extends IccCardProxy {
             MSimTelephonyManager.setTelephonyProperty
                 (PROPERTY_SIM_STATE, mSubscriptionData.subId, getState().toString());
         }
+        if(mUiccApplication != null) {
+           MSimTelephonyManager.setTelephonyProperty(MSimTelephonyProperties.PROPERTY_ICC_APP_TYPE,
+                    mCardIndex, getCardType(mUiccApplication));
+        }
     }
 
+    private String getCardType(UiccCardApplication app) {
+        switch (app.getType()) {
+            case APPTYPE_UNKNOWN:
+                return "UNKNOWN";
+            case APPTYPE_SIM:
+                return "SIM";
+            case APPTYPE_USIM:
+                return "USIM";
+            case APPTYPE_RUIM:
+                return "RUIM";
+            case APPTYPE_CSIM:
+                return "CSIM";
+            case APPTYPE_ISIM:
+                return "ISIM";
+            default:
+                return "UNKNOWN";
+        }
+    }
     @Override
     protected void registerUiccCardEvents() {
         super.registerUiccCardEvents();
