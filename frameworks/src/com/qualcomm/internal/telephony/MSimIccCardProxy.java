@@ -292,14 +292,17 @@ public class MSimIccCardProxy extends IccCardProxy {
             if (!override && newState == mExternalState) {
                 return;
             }
-            mExternalState = newState;
-            MSimTelephonyManager.setTelephonyProperty(PROPERTY_SIM_STATE,
-                    mCardIndex, getState().toString());
-            broadcastIccStateChangedIntent(getIccStateIntentString(mExternalState),
-                    getIccStateReason(mExternalState));
-            // TODO: Need to notify registrants for other states as well.
-            if ( State.ABSENT == mExternalState) {
-                mAbsentRegistrants.notifyRegistrants();
+            //add for adn cache null
+            if(!((newState==State.READY)&&(mSubscriptionData==null))){
+                mExternalState = newState;
+                MSimTelephonyManager.setTelephonyProperty(PROPERTY_SIM_STATE,
+                        mCardIndex, getState().toString());
+                broadcastIccStateChangedIntent(getIccStateIntentString(mExternalState),
+                        getIccStateReason(mExternalState));
+                // TODO: Need to notify registrants for other states as well.
+                if ( State.ABSENT == mExternalState) {
+                    mAbsentRegistrants.notifyRegistrants();
+                }
             }
         }
     }
