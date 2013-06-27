@@ -700,6 +700,7 @@ public class SubscriptionManager extends Handler {
             MSimPhoneFactory.setVoiceSubscription(activeSub.subId);
             MSimPhoneFactory.setSMSSubscription(activeSub.subId);
             MSimPhoneFactory.setPromptEnabled(false);
+            MSimPhoneFactory.setSMSPromptEnabled(false);
             MSimPhoneFactory.setPrioritySubscription(activeSub.subId);
             sendDefaultSubsInfo();
 
