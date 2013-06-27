@@ -32,7 +32,9 @@ import com.android.internal.telephony.uicc.IccCardStatus.CardState;
 import com.android.internal.telephony.uicc.IccFileHandler;
 import com.android.internal.telephony.uicc.IccRecords;
 import com.android.internal.telephony.uicc.UiccCardApplication;
-
+import com.android.internal.telephony.uicc.UiccCard;
+import android.os.Message;
+import android.os.AsyncResult;
 import com.android.internal.telephony.uicc.IccCardApplicationStatus.AppType;
 import com.qrd.plugin.feature_query.FeatureQuery;
 
@@ -47,8 +49,8 @@ public class MSimCatService extends CatService {
 
     // Class members
     private HandlerThread mHandlerThread;
-    private int mSlotId;
     private CardState mCardState = CardState.CARDSTATE_ABSENT;
+    private MSimUiccController mUiccController;
 
     private AppType [] mAppType={AppType.APPTYPE_UNKNOWN,AppType.APPTYPE_UNKNOWN,};
     static final int  CARD_APP_TYPE_UNKNOWN=0;
@@ -89,6 +91,14 @@ public class MSimCatService extends CatService {
         CatLog.d(this, "registerForReady slotid: " + mSlotId + "instance : " + this);
         mUiccApplication.registerForReady(this, MSG_ID_SIM_READY, null);
         mIccRecords.registerForRecordsLoaded(this, MSG_ID_ICC_RECORDS_LOADED, null);
+  
+        mUiccController = MSimUiccController.getInstance();
+
+        if (mUiccController != null) {
+            mUiccController.registerForIccChanged(this, MSG_ID_ICC_CHANGED, null);
+        } else {
+            CatLog.d(this, "UiccController instance is null");
+        }
 
         // Check if STK application is availalbe
         mStkAppInstalled = isStkAppInstalled();
@@ -134,6 +144,20 @@ public class MSimCatService extends CatService {
         }
 
         return new MSimCatService(ci, ca, ir, context, fh, ic, slotId);
+    }
+
+    @Override
+    public void handleMessage(Message msg) {
+
+        CatLog.d(this, msg.what + "arrived on slotid: "+ mSlotId);
+        switch (msg.what) {
+        case MSG_ID_ICC_CHANGED:
+            CatLog.d(this, "MSG_ID_ICC_CHANGED");
+            handleIccChanged((AsyncResult) msg.obj);
+            break;
+        default:
+            super.handleMessage(msg);
+        }
     }
 
     public void update(CommandsInterface ci,
@@ -246,4 +270,38 @@ public class MSimCatService extends CatService {
         mContext.sendBroadcast(intent);
     }
 
+    /**
+     * Process the ICC_CHANGED notification.
+     */
+    private void handleIccChanged(AsyncResult ar) {
+
+        CatLog.d(this,"handleIccChanged: ENTER1");
+
+        if ((ar.exception == null) && (ar.result != null)) {
+            CardState newState = CardState.CARDSTATE_ABSENT;
+            if(null == mUiccController) {
+                return;
+            }
+            Integer cardIndex = (Integer) ar.result;
+
+            if(mSlotId!=cardIndex){
+                CatLog.d(this,"mSlotId=" + mSlotId +", cardIndex = "+cardIndex);
+                return;
+            }
+
+            UiccCard newCard = mUiccController.getUiccCards()[cardIndex];
+            if (newCard != null) {
+                newState = newCard.getCardState();
+            }
+
+            CardState oldState = mCardState;
+            mCardState = newState;
+            CatLog.d(this,"New Card State = " + newState + " " + "Old Card State = " + oldState +", index = "+cardIndex);
+ 
+            if (oldState == CardState.CARDSTATE_PRESENT &&
+                    newState != CardState.CARDSTATE_PRESENT) {
+                broadcastCardStateAndIccRefreshResp(newState, null);
+            }
+    }
+ }
 }
