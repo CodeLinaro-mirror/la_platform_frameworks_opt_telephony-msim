@@ -174,8 +174,8 @@ public final class MSimGsmDataConnectionTracker extends GsmDataConnectionTracker
     protected void cleanUpAllConnections(boolean tearDown, String reason) {
         super.cleanUpAllConnections(tearDown, reason);
 
-        log("cleanUpConnection: mDisconnectPendingCount = " + mDisconnectPendingCount);
-        if (tearDown && mDisconnectPendingCount == 0) {
+        log("cleanUpConnection: mDisconnectPendingCount = " + mDisconnectPendingCount + " " +isDisconnected());
+        if (tearDown && isDisconnected()) {
             notifyDataDisconnectComplete();
             notifyAllDataDisconnected();
         }
@@ -231,6 +231,7 @@ public final class MSimGsmDataConnectionTracker extends GsmDataConnectionTracker
                         }
                         apnContext.setState(DctConstants.State.DISCONNECTING);
                         mDisconnectPendingCount++;
+                        log("cleanUpConnection: mDisconnectPendingCount:"+mDisconnectPendingCount);
                     }
                 } else {
                     // apn is connected but no reference to dcac.
@@ -271,8 +272,9 @@ public final class MSimGsmDataConnectionTracker extends GsmDataConnectionTracker
         super.onDisconnectDone(connId, ar);
         if (mDisconnectPendingCount > 0)
             mDisconnectPendingCount--;
+        log("onDisconnectDone mDisconnectPendingCount:"+mDisconnectPendingCount +"isDisconnected:" +isDisconnected());
 
-        if (mDisconnectPendingCount == 0) {
+        if (isDisconnected()) {
             notifyDataDisconnectComplete();
             notifyAllDataDisconnected();
         }
