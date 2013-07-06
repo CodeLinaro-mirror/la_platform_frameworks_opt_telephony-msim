@@ -177,6 +177,41 @@ public class MSimIccSmsInterfaceManagerProxy extends ISmsMSim.Stub {
        return false;
     }
 
+    public boolean enableCdmaBroadcast(int messageIdentifier, int subscription)
+                throws android.os.RemoteException {
+        return enableCdmaBroadcastRange(messageIdentifier, messageIdentifier, subscription);
+    }
+
+    public boolean disableCdmaBroadcast(int messageIdentifier, int subscription)
+                throws android.os.RemoteException {
+        return disableCdmaBroadcastRange(messageIdentifier, messageIdentifier, subscription);
+    }
+
+
+    public boolean enableCdmaBroadcastRange(int startMessageId, int endMessageId,
+                int subscription) throws android.os.RemoteException {
+        MSimIccSmsInterfaceManager iccSmsIntMgr = getIccSmsInterfaceManager(subscription);
+        if (iccSmsIntMgr != null ) {
+            return iccSmsIntMgr.enableCdmaBroadcastRange(startMessageId, endMessageId);
+        } else {
+            Log.e(LOG_TAG,"enableCellBroadcast iccSmsIntMgr is null for" +
+                          " Subscription:"+subscription);
+        }
+        return false;
+    }
+
+    public boolean disableCdmaBroadcastRange(int startMessageId, int endMessageId,
+                int subscription) throws android.os.RemoteException {
+        MSimIccSmsInterfaceManager iccSmsIntMgr = getIccSmsInterfaceManager(subscription);
+        if (iccSmsIntMgr != null ) {
+            return iccSmsIntMgr.disableCdmaBroadcastRange(startMessageId, endMessageId);
+        } else {
+            Log.e(LOG_TAG,"disableCellBroadcast iccSmsIntMgr is null for" +
+                          " Subscription:"+subscription);
+        }
+       return false;
+    }
+
     /**
      * get sms interface manager object based on subscription.
      **/
