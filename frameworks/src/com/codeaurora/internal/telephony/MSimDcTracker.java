@@ -24,6 +24,7 @@ import android.os.AsyncResult;
 import android.os.Handler;
 import android.os.Message;
 import android.os.RegistrantList;
+import android.os.SystemProperties;
 import android.provider.Settings;
 import android.telephony.Rlog;
 
@@ -34,6 +35,7 @@ import com.android.internal.telephony.dataconnection.DataConnection;
 import com.android.internal.telephony.dataconnection.DataProfile;
 import com.android.internal.telephony.dataconnection.DcAsyncChannel;
 import com.android.internal.telephony.dataconnection.DcTracker;
+import com.android.internal.telephony.MSimConstants;
 import com.android.internal.telephony.Phone;
 import com.android.internal.telephony.PhoneBase;
 import com.android.internal.telephony.PhoneConstants;
@@ -51,6 +53,20 @@ public final class MSimDcTracker extends DcTracker {
 
     /** Subscription id */
     protected Integer mSubscription;
+
+    enum MCC {
+        MACAU("455"), CHINA("460");
+        private String mValue;
+
+        MCC(String value) {
+            mValue = value;
+        }
+
+        @Override
+        public String toString() {
+            return mValue;
+        }
+    }
 
     /**
      * List of messages that are waiting to be posted, when data call disconnect
@@ -246,6 +262,39 @@ public final class MSimDcTracker extends DcTracker {
             notifyDataDisconnectComplete();
             notifyAllDataDisconnected();
         }
+    }
+
+    @Override
+    protected boolean isDataAllowed(ApnContext apnContext) {
+        if (SystemProperties.getBoolean("persist.env.data.disable.sub2", false)) {
+            // restrict SUB2's data only for MMS in China and Macau
+            if (DBG)
+                log("persist.env.data.disable.sub2 enabled");
+            if (DBG)
+                log("subscription:" + mPhone.getSubscription() + ",DataProfileType:"
+                        + apnContext.getDataProfileType());
+            if (mPhone.getSubscription() == MSimConstants.SUB2) {
+                boolean inChina = true;
+                String operatorNumeric = mPhone.getServiceState()
+                        .getOperatorNumeric();
+                if (DBG)
+                    log("operator numeric is:" + operatorNumeric);
+                if (null != operatorNumeric && operatorNumeric.length() >= 3) {
+                    String mcc = (String) operatorNumeric.subSequence(0, 3);
+                    // China mainland and Macau
+                    if (!mcc.equals(MCC.CHINA.toString())
+                            && !mcc.equals(MCC.MACAU.toString())) {
+                        inChina = false;
+                    }
+                }
+                if (inChina
+                        && !apnContext.getDataProfileType().equals(
+                                PhoneConstants.APN_TYPE_MMS)) {
+                    return false;
+                }
+            }
+        }
+        return super.isDataAllowed(apnContext);
     }
 
     @Override
