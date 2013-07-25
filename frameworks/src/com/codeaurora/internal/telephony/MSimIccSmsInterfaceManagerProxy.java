@@ -134,6 +134,20 @@ public class MSimIccSmsInterfaceManagerProxy extends ISmsMSim.Stub {
         }
     }
 
+    public void sendMultipartTextWithPriority(String callingPackage, String destAddr, String scAddr,
+            List<String> parts, List<PendingIntent> sentIntents,
+            List<PendingIntent> deliveryIntents, int priority, int subscription)
+            throws android.os.RemoteException {
+        MSimIccSmsInterfaceManager iccSmsIntMgr = getIccSmsInterfaceManager(subscription);
+        if (iccSmsIntMgr != null ) {
+            iccSmsIntMgr.sendMultipartTextWithPriority(callingPackage, destAddr, scAddr,
+                    parts, sentIntents, deliveryIntents, priority);
+        } else {
+            Rlog.e(LOG_TAG,"sendMultipartText iccSmsIntMgr is null for" +
+                          " Subscription:"+subscription);
+        }
+    }
+
     public boolean enableCellBroadcast(int messageIdentifier, int subscription)
                 throws android.os.RemoteException {
         return enableCellBroadcastRange(messageIdentifier, messageIdentifier, subscription);
