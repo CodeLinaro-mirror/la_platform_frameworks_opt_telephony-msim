@@ -176,8 +176,21 @@ public class MSimIccProvider extends IccProvider {
 
         String tag = initialValues.getAsString("tag");
         String number = initialValues.getAsString("number");
+        String emails = initialValues.getAsString("emails");
+        String anrs = initialValues.getAsString("anrs");
+        if (DBG)
+            log("insert into subscription " + subscription + ", [" + tag + ", " + number + "]");
         // TODO(): Read email instead of sending null.
-        boolean success = addIccRecordToEf(efType, tag, number, null, pin2, subscription);
+        ContentValues mValues = new ContentValues();
+        mValues.put(STR_TAG, "");
+        mValues.put(STR_NUMBER, "");
+        mValues.put(STR_EMAILS, "");
+        mValues.put(STR_ANRS, "");
+        mValues.put(STR_NEW_TAG, tag);
+        mValues.put(STR_NEW_NUMBER, number);
+        mValues.put(STR_NEW_EMAILS, emails);
+        mValues.put(STR_NEW_ANRS, anrs);
+        boolean success = updateIccRecordInEf(efType, mValues, pin2, subscription);
 
         if (!success) {
             return null;
@@ -272,7 +285,8 @@ public class MSimIccProvider extends IccProvider {
         // parse where clause
         String tag = null;
         String number = null;
-        String[] emails = null;
+        String emails = null;
+        String anrs = null;
         String pin2 = null;
 
         String[] tokens = where.split("AND");
@@ -297,23 +311,30 @@ public class MSimIccProvider extends IccProvider {
             } else if (STR_NUMBER.equals(key)) {
                 number = normalizeValue(val);
             } else if (STR_EMAILS.equals(key)) {
-                //TODO(): Email is null.
-                emails = null;
+                emails = normalizeValue(val);
+            } else if (STR_ANRS.equals(key)) {
+                anrs = normalizeValue(val);
             } else if (STR_PIN2.equals(key)) {
                 pin2 = normalizeValue(val);
             }
         }
-
-        if (TextUtils.isEmpty(number)) {
-            return 0;
-        }
+        ContentValues mValues = new ContentValues();
+        mValues.put(STR_TAG, tag);
+        mValues.put(STR_NUMBER, number);
+        mValues.put(STR_EMAILS, emails);
+        mValues.put(STR_ANRS, anrs);
+        mValues.put(STR_NEW_TAG, "");
+        mValues.put(STR_NEW_NUMBER, "");
+        mValues.put(STR_NEW_EMAILS, "");
+        mValues.put(STR_NEW_ANRS, "");
 
         if (((efType == FDN_SUB1) || efType == FDN_SUB2 || efType == FDN_SUB3) &&
             TextUtils.isEmpty(pin2)) {
             return 0;
         }
 
-        boolean success = deleteIccRecordFromEf(efType, tag, number, emails, pin2, subscription);
+        if (DBG) log("delete from subscription " + subscription + "mvalues= " + mValues);
+        boolean success = updateIccRecordInEf(efType, mValues, pin2, subscription);
         if (!success) {
             return 0;
         }
@@ -358,15 +379,7 @@ public class MSimIccProvider extends IccProvider {
                         "Cannot insert into URL: " + url);
         }
 
-        String tag = values.getAsString("tag");
-        String number = values.getAsString("number");
-        String[] emails = null;
-        String newTag = values.getAsString("newTag");
-        String newNumber = values.getAsString("newNumber");
-        String[] newEmails = null;
-        // TODO(): Update for email.
-        boolean success = updateIccRecordInEf(efType, tag, number,
-                newTag, newNumber, pin2, subscription);
+        boolean success = updateIccRecordInEf(efType, values, pin2, subscription);
 
         if (!success) {
             return 0;
@@ -422,18 +435,12 @@ public class MSimIccProvider extends IccProvider {
         // the UI level logic to fill that prereq if necessary. But
         // hopefully, we can remove this requirement.
 
-        try {
-            IIccPhoneBookMSim iccIpb = IIccPhoneBookMSim.Stub.asInterface(
-                    ServiceManager.getService("simphonebook_msim"));
-            if (iccIpb != null) {
-                success = iccIpb.updateAdnRecordsInEfBySearch(efType,
-                        "", "", name, number, pin2, subscription);
-            }
-        } catch (RemoteException ex) {
-            // ignore it
-        } catch (SecurityException ex) {
-            if (DBG) log(ex.toString());
-        }
+        ContentValues values = new ContentValues();
+        values.put(STR_TAG, "");
+        values.put(STR_NUMBER, "");
+        values.put(STR_NEW_TAG, name);
+        values.put(STR_NEW_NUMBER, number);
+        success = updateIccRecordInEf(efType, values, pin2, subscription);
         if (DBG) log("addIccRecordToEf: " + success);
         return success;
     }
@@ -441,18 +448,35 @@ public class MSimIccProvider extends IccProvider {
     private boolean
     updateIccRecordInEf(int efType, String oldName, String oldNumber,
             String newName, String newNumber, String pin2, int subscription) {
-        if (DBG) log("updateIccRecordInEf: efType=" + efType +
-                ", oldname=" + oldName + ", oldnumber=" + oldNumber +
-                ", newname=" + newName + ", newnumber=" + newNumber +
-                ", subscription=" + subscription);
+        if (DBG)
+            log("updateIccRecordInEf: efType=" + efType + ", oldname=" + oldName + ", oldnumber="
+                    + oldNumber + ", newname=" + newName + ", newnumber=" + newNumber);
+        boolean success = false;
+
+        ContentValues values = new ContentValues();
+        values.put(STR_TAG, oldName);
+        values.put(STR_NUMBER, oldNumber);
+        values.put(STR_NEW_TAG, newName);
+        values.put(STR_NEW_NUMBER, newNumber);
+        success = updateIccRecordInEf(efType, values, pin2, subscription);
+        if (DBG)
+            log("updateIccRecordInEf: " + success);
+        return success;
+    }
+
+    private boolean updateIccRecordInEf(int efType, ContentValues values, String pin2,
+            int subscription) {
+        if (DBG)
+            log("updateIccRecordInEf: efType=" + efType + ", values: " + values + ", subscription="
+                    + subscription);
         boolean success = false;
 
         try {
             IIccPhoneBookMSim iccIpb = IIccPhoneBookMSim.Stub.asInterface(
                     ServiceManager.getService("simphonebook_msim"));
             if (iccIpb != null) {
-                success = iccIpb.updateAdnRecordsInEfBySearch(efType, oldName,
-                        oldNumber, newName, newNumber, pin2, subscription);
+                success = iccIpb.updateAdnRecordsInEfBySearchOnSubscription(efType, values, pin2,
+                        subscription);
             }
         } catch (RemoteException ex) {
             // ignore it
@@ -460,30 +484,6 @@ public class MSimIccProvider extends IccProvider {
             if (DBG) log(ex.toString());
         }
         if (DBG) log("updateIccRecordInEf: " + success);
-        return success;
-    }
-
-    private boolean deleteIccRecordFromEf(int efType, String name, String number, String[] emails,
-            String pin2, int subscription) {
-        if (DBG) log("deleteIccRecordFromEf: efType=" + efType +
-                ", name=" + name + ", number=" + number + ", emails=" + emails +
-                ", pin2=" + pin2 + ", subscription=" + subscription);
-
-        boolean success = false;
-
-        try {
-            IIccPhoneBookMSim iccIpb = IIccPhoneBookMSim.Stub.asInterface(
-                    ServiceManager.getService("simphonebook_msim"));
-            if (iccIpb != null) {
-                success = iccIpb.updateAdnRecordsInEfBySearch(efType,
-                          name, number, "", "", pin2, subscription);
-            }
-        } catch (RemoteException ex) {
-            // ignore it
-        } catch (SecurityException ex) {
-            if (DBG) log(ex.toString());
-        }
-        if (DBG) log("deleteIccRecordFromEf: " + success);
         return success;
     }
 
