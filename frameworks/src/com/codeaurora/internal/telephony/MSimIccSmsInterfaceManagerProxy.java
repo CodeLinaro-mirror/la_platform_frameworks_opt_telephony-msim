@@ -71,6 +71,18 @@ public class MSimIccSmsInterfaceManagerProxy extends ISmsMSim.Stub {
         }
     }
 
+    public int copyMessageToIccGetEfIndex(int status, byte[] pdu, byte[] smsc, int subscription)
+            throws android.os.RemoteException {
+        MSimIccSmsInterfaceManager iccSmsIntMgr = getIccSmsInterfaceManager(subscription);
+        if (iccSmsIntMgr != null) {
+                return iccSmsIntMgr.copyMessageToIccGetEfIndex(status, pdu, smsc);
+        } else {
+                Rlog.e(LOG_TAG, "copyMessageToIccGetEfIndex iccSmsIntMgr is null " +
+                          " for Subscription: " + subscription);
+                return -1;
+        }
+    }
+
     public List<SmsRawData> getAllMessagesFromIccEf(String callingPackage, int subscription)
                 throws android.os.RemoteException {
         MSimIccSmsInterfaceManager iccSmsIntMgr = getIccSmsInterfaceManager(subscription);
@@ -257,4 +269,18 @@ public class MSimIccSmsInterfaceManagerProxy extends ISmsMSim.Stub {
         return MSimPhoneFactory.isSMSPromptEnabled();
     }
 
+    /**
+     * Get the capacity count of sms on Icc card.
+     **/
+    public int getSmsCapacityOnIcc(int subscription)
+            throws android.os.RemoteException {
+        MSimIccSmsInterfaceManager iccSmsIntMgr = getIccSmsInterfaceManager(subscription);
+
+        if (iccSmsIntMgr != null ) {
+            return iccSmsIntMgr.getSmsCapacityOnIcc();
+        } else {
+            Rlog.e(LOG_TAG, "iccSmsIntMgr is null for " + " subID: " + subscription);
+            return -1;
+        }
+    }
 }
