@@ -189,6 +189,7 @@ public class MSimIccCardProxy extends IccCardProxy {
                 mUiccApplication = newApp;
                 mIccRecords = newRecords;
                 registerUiccCardEvents();
+                updateActiveRecord();
             }
 
             updateExternalState();
@@ -209,10 +210,8 @@ public class MSimIccCardProxy extends IccCardProxy {
     }
 
     private void updateStateProperty() {
-        if (mSubscriptionData != null) {
-            MSimTelephonyManager.setTelephonyProperty
-                (PROPERTY_SIM_STATE, mSubscriptionData.subId, getState().toString());
-        }
+        MSimTelephonyManager.setTelephonyProperty(PROPERTY_SIM_STATE,
+                SubscriptionManager.getInstance().getSlotId(mCardIndex),getState().toString());
     }
 
     @Override
