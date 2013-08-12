@@ -374,6 +374,69 @@ public class SubscriptionManager extends Handler {
     }
 
     /**
+     * set the APP of the SIM card
+     *
+     * @param cardIndex card index
+     * @return
+     */
+    public Subscription setDefaultApp(int cardIndex) {
+        SubscriptionData cardSub = mCardSubMgr.getCardSubscriptions(cardIndex);
+        // app info is not available
+        if (cardSub == null || cardSub.getLength() == 0) {
+            return null;
+        }
+
+        if (cardSub.getLength() > 1
+                && !SystemProperties.getBoolean("persist.env.phone.autoprovision", false)) {
+            return null;
+        }
+
+        // try to find the index of the highest priority APP(GLOBAL > RUIM =
+        // USIM > CSIM = SIM)
+        int appIndex = Subscription.SUBSCRIPTION_INDEX_INVALID;
+        for (int i = 0; i < cardSub.getLength(); i++) {
+
+            String appType = cardSub.subscription[i].appType;
+            logd("find the " + appType + " appIndex " + i);
+
+            if ("GLOBAL".equals(appType)) {
+                appIndex = i;
+                break;
+            } else if ("RUIM".equals(appType) || "USIM".equals(appType)) {
+                appIndex = i;
+            } else if (("CSIM".equals(appType) || "SIM".equals(appType))
+                    && appIndex == Subscription.SUBSCRIPTION_INDEX_INVALID) {
+                appIndex = i;
+            }
+        }
+
+        // can not find RUIM/USIM/CSIM/SIM/GLOBAL APP
+        if (appIndex == Subscription.SUBSCRIPTION_INDEX_INVALID) {
+            return null;
+        }
+
+        Subscription subInCard = cardSub.subscription[appIndex];
+        Subscription sub = new Subscription();
+        sub.copyFrom(subInCard);
+        sub.slotId = cardIndex;
+        sub.subId = cardIndex;
+        sub.subStatus = SubscriptionStatus.SUB_ACTIVATE;
+        if (mCardSubMgr.is3gppApp(cardIndex, appIndex)) {
+            sub.m3gppIndex = appIndex;
+            sub.m3gpp2Index = Subscription.SUBSCRIPTION_INDEX_INVALID;
+        } else if (mCardSubMgr.is3gpp2App(cardIndex, appIndex)) {
+            sub.m3gppIndex = Subscription.SUBSCRIPTION_INDEX_INVALID;
+            sub.m3gpp2Index = appIndex;
+        } else {
+            // for global APP, just initialize the index by the invalid value,
+            // and the index is useless, see setUiccSubscription
+            sub.m3gppIndex = Subscription.SUBSCRIPTION_INDEX_INVALID;
+            sub.m3gpp2Index = Subscription.SUBSCRIPTION_INDEX_INVALID;
+        }
+        return sub;
+    }
+
+    /**
      * Handles EVENT_ALL_DATA_DISCONNECTED.
      * This method invoked in case of modem initiated subscription deactivation.
      * Subscription deactivated notification already received and all the data
@@ -998,6 +1061,14 @@ public class SubscriptionManager extends Handler {
                 sub.subId = subId;
                 sub.subStatus = SubscriptionStatus.SUB_ACTIVATE;
                 mActivatePending.put(SubscriptionId.values()[subId], sub);
+            } else {
+                Subscription sub = setDefaultApp(cardIndex);
+                if (sub != null
+                        && !(userSub.subStatus == SubscriptionStatus.SUB_DEACTIVATED && sub
+                                .isSame(userSub))) {
+                    logd("enable the SIM card on sub" + cardIndex + " by auto provisioning");
+                    mActivatePending.put(SubscriptionId.values()[subId], sub);
+                }
             }
 
             // If this is a new card(no user preferred subscriptions are from
