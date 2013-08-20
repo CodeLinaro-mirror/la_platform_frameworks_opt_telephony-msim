@@ -428,10 +428,9 @@ public class SubscriptionManager extends Handler {
             sub.m3gppIndex = Subscription.SUBSCRIPTION_INDEX_INVALID;
             sub.m3gpp2Index = appIndex;
         } else {
-            // for global APP, just initialize the index by the invalid value,
-            // and the index is useless, see setUiccSubscription
-            sub.m3gppIndex = Subscription.SUBSCRIPTION_INDEX_INVALID;
-            sub.m3gpp2Index = Subscription.SUBSCRIPTION_INDEX_INVALID;
+            int[] globalAppsIndex = mCardSubMgr.getGlobalAppsIndex(cardIndex);
+            sub.m3gppIndex = globalAppsIndex[0];
+            sub.m3gpp2Index = globalAppsIndex[1];
         }
         return sub;
     }
