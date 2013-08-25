@@ -135,7 +135,8 @@ public class MSimProxyManager {
             ((PhoneProxy) mProxyPhones[subId])
                 .updatePhoneObject(ServiceState.RIL_RADIO_TECHNOLOGY_GSM);
         } else if ((userSub.appType.equals("RUIM")
-                || userSub.appType.equals("CSIM"))
+                || userSub.appType.equals("CSIM")
+                || userSub.appType.equals("GLOBAL"))
                 && (!mProxyPhones[subId].getPhoneName().equals("CDMA"))) {
             logd("gets New CDMA phone" );
             ((PhoneProxy) mProxyPhones[subId])
@@ -145,6 +146,10 @@ public class MSimProxyManager {
 
     public void registerForAllDataDisconnected(int sub, Handler h, int what, Object obj) {
         ((MSimPhoneProxy) mProxyPhones[sub]).registerForAllDataDisconnected(h, what, obj);
+    }
+
+    public void cleanUpAllConnections (int sub, String cause) {
+        ((MSimPhoneProxy) mProxyPhones[sub]).cleanUpAllConnections(cause);
     }
 
     public void unregisterForAllDataDisconnected(int sub, Handler h) {
