@@ -103,14 +103,13 @@ public class MSimIccCardProxy extends IccCardProxy {
                     int sub = mCardIndex;
 
                     log("operator = " + operator + " SUB = " + sub);
+                    log("mCurrentAppType = " + mCurrentAppType);
 
                     if (operator != null) {
                         MSimTelephonyManager.setTelephonyProperty(
                                 PROPERTY_ICC_OPERATOR_NUMERIC, sub, operator);
-                        if (mCurrentAppType == UiccController.APP_FAM_3GPP) {
-                            MSimTelephonyManager.setTelephonyProperty(
-                                    PROPERTY_APN_SIM_OPERATOR_NUMERIC, sub, operator);
-                        }
+                        MSimTelephonyManager.setTelephonyProperty(
+                                PROPERTY_APN_SIM_OPERATOR_NUMERIC, sub, operator);
                         String countryCode = operator.substring(0,3);
                         if (countryCode != null) {
                             MSimTelephonyManager.setTelephonyProperty(
