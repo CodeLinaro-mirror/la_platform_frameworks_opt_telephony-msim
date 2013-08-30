@@ -24,6 +24,7 @@ import android.os.AsyncResult;
 import android.os.Handler;
 import android.os.Message;
 import android.os.RegistrantList;
+import android.os.SystemProperties;
 import android.provider.Settings;
 import android.telephony.Rlog;
 
@@ -34,6 +35,7 @@ import com.android.internal.telephony.dataconnection.DataConnection;
 import com.android.internal.telephony.dataconnection.DataProfile;
 import com.android.internal.telephony.dataconnection.DcAsyncChannel;
 import com.android.internal.telephony.dataconnection.DcTracker;
+import com.android.internal.telephony.MSimConstants;
 import com.android.internal.telephony.Phone;
 import com.android.internal.telephony.PhoneBase;
 import com.android.internal.telephony.PhoneConstants;
@@ -51,6 +53,20 @@ public final class MSimDcTracker extends DcTracker {
 
     /** Subscription id */
     protected Integer mSubscription;
+
+    enum MCC {
+        MACAU("455"), CHINA("460");
+        private String mValue;
+
+        MCC(String value) {
+            mValue = value;
+        }
+
+        @Override
+        public String toString() {
+            return mValue;
+        }
+    }
 
     /**
      * List of messages that are waiting to be posted, when data call disconnect
@@ -91,6 +107,8 @@ public final class MSimDcTracker extends DcTracker {
                 DctConstants.EVENT_PS_RESTRICT_ENABLED, null);
         mPhone.getServiceStateTracker().registerForPsRestrictedDisabled(this,
                 DctConstants.EVENT_PS_RESTRICT_DISABLED, null);
+        SubscriptionManager.getInstance().registerForDdsSwitch(this,
+               DctConstants.EVENT_CLEAN_UP_ALL_CONNECTIONS, null);
     }
 
     protected void unregisterForAllEvents() {
@@ -111,6 +129,7 @@ public final class MSimDcTracker extends DcTracker {
         mPhone.getServiceStateTracker().unregisterForRoamingOff(this);
         mPhone.getServiceStateTracker().unregisterForPsRestrictedEnabled(this);
         mPhone.getServiceStateTracker().unregisterForPsRestrictedDisabled(this);
+        SubscriptionManager.getInstance().unregisterForDdsSwitch(this);
     }
 
     @Override
@@ -123,6 +142,14 @@ public final class MSimDcTracker extends DcTracker {
             case DctConstants.EVENT_SET_INTERNAL_DATA_ENABLE:
                 boolean enabled = (msg.arg1 == DctConstants.ENABLED) ? true : false;
                 onSetInternalDataEnabled(enabled, (Message) msg.obj);
+                break;
+
+            case DctConstants.EVENT_CLEAN_UP_ALL_CONNECTIONS:
+                Message mCause = obtainMessage(DctConstants.EVENT_CLEAN_UP_ALL_CONNECTIONS, null);
+                if ((msg.obj != null) && (msg.obj instanceof String)) {
+                    mCause.obj = msg.obj;
+                }
+                super.handleMessage(mCause);
                 break;
 
             default:
@@ -249,22 +276,49 @@ public final class MSimDcTracker extends DcTracker {
     }
 
     @Override
+    protected boolean isDataAllowed(ApnContext apnContext) {
+        if (SystemProperties.getBoolean("persist.env.data.disable.sub2", false)) {
+            // restrict SUB2's data only for MMS in China and Macau
+            if (DBG)
+                log("persist.env.data.disable.sub2 enabled");
+            if (DBG)
+                log("subscription:" + mPhone.getSubscription() + ",DataProfileType:"
+                        + apnContext.getDataProfileType());
+            if (mPhone.getSubscription() == MSimConstants.SUB2) {
+                boolean inChina = true;
+                String operatorNumeric = mPhone.getServiceState()
+                        .getOperatorNumeric();
+                if (DBG)
+                    log("operator numeric is:" + operatorNumeric);
+                if (null != operatorNumeric && operatorNumeric.length() >= 3) {
+                    String mcc = (String) operatorNumeric.subSequence(0, 3);
+                    // China mainland and Macau
+                    if (!mcc.equals(MCC.CHINA.toString())
+                            && !mcc.equals(MCC.MACAU.toString())) {
+                        inChina = false;
+                    }
+                }
+                if (inChina
+                        && !apnContext.getDataProfileType().equals(
+                                PhoneConstants.APN_TYPE_MMS)) {
+                    return false;
+                }
+            }
+        }
+        return super.isDataAllowed(apnContext);
+    }
+
+    @Override
     protected IccRecords getUiccCardApplication() {
-        Subscription subscriptionData = null;
-        int appType = UiccController.APP_FAM_3GPP;
-
-        if (mPhone instanceof MSimCDMALTEPhone) {
-            subscriptionData = ((MSimCDMALTEPhone)mPhone).getSubscriptionInfo();
-            appType = UiccController.APP_FAM_3GPP2;
-        } else if (mPhone instanceof MSimGSMPhone) {
-            subscriptionData = ((MSimGSMPhone)mPhone).getSubscriptionInfo();
-            appType = UiccController.APP_FAM_3GPP;
+        if (mPhone instanceof MSimGSMPhone) {
+            int appType = UiccController.APP_FAM_3GPP;
+            return  ((MSimUiccController)mUiccController).getIccRecords(SubscriptionManager.
+                getInstance().getSlotId(((MSimGSMPhone)mPhone).getSubscription()), appType);
+        } else if (mPhone instanceof MSimCDMALTEPhone) {
+            int appType = UiccController.APP_FAM_3GPP2;
+            return  ((MSimUiccController)mUiccController).getIccRecords(SubscriptionManager.
+                getInstance().getSlotId(((MSimCDMALTEPhone)mPhone).getSubscription()), appType);
         }
-
-        if(subscriptionData != null) {
-            return  ((MSimUiccController)mUiccController).getIccRecords(subscriptionData.slotId, appType);
-        }
-
         return null;
     }
 
@@ -375,8 +429,10 @@ public final class MSimDcTracker extends DcTracker {
 
             if (mPhone instanceof MSimCDMALTEPhone) {
                 ((MSimCDMALTEPhone)mPhone).updateCurrentCarrierInProvider();
+                supplyMessenger();
             } else if (mPhone instanceof MSimGSMPhone) {
                 ((MSimGSMPhone)mPhone).updateCurrentCarrierInProvider();
+                supplyMessenger();
             } else {
                 log("Phone object is not MultiSim. This should not hit!!!!");
             }
@@ -413,6 +469,16 @@ public final class MSimDcTracker extends DcTracker {
             }
             return PhoneConstants.APN_REQUEST_FAILED;
         }
+    }
+
+    @Override
+    protected void supplyMessenger() {
+        // Supply the data connection tracker messenger only if
+        // this is corresponding to the current DDS.
+        if (!isActiveDataSubscription()) {
+            return;
+        }
+        super.supplyMessenger();
     }
 
     protected void notifyDataDisconnectComplete() {

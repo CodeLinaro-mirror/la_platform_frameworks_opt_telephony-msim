@@ -71,6 +71,18 @@ public class MSimIccSmsInterfaceManagerProxy extends ISmsMSim.Stub {
         }
     }
 
+    public int copyMessageToIccGetEfIndex(int status, byte[] pdu, byte[] smsc, int subscription)
+            throws android.os.RemoteException {
+        MSimIccSmsInterfaceManager iccSmsIntMgr = getIccSmsInterfaceManager(subscription);
+        if (iccSmsIntMgr != null) {
+                return iccSmsIntMgr.copyMessageToIccGetEfIndex(status, pdu, smsc);
+        } else {
+                Rlog.e(LOG_TAG, "copyMessageToIccGetEfIndex iccSmsIntMgr is null " +
+                          " for Subscription: " + subscription);
+                return -1;
+        }
+    }
+
     public List<SmsRawData> getAllMessagesFromIccEf(String callingPackage, int subscription)
                 throws android.os.RemoteException {
         MSimIccSmsInterfaceManager iccSmsIntMgr = getIccSmsInterfaceManager(subscription);
@@ -107,6 +119,19 @@ public class MSimIccSmsInterfaceManagerProxy extends ISmsMSim.Stub {
         }
     }
 
+    public void sendTextWithPriority(String destAddr, String scAddr, String text,
+            PendingIntent sentIntent, PendingIntent deliveryIntent,
+            int priority, int subscription) {
+        MSimIccSmsInterfaceManager iccSmsIntMgr = getIccSmsInterfaceManager(subscription);
+        if (iccSmsIntMgr != null) {
+            iccSmsIntMgr.sendTextWithPriority(destAddr, scAddr, text, sentIntent, deliveryIntent,
+                    priority);
+        } else {
+            Rlog.e(LOG_TAG, "sendText iccSmsIntMgr is null for" +
+                    " Subscription:" + subscription);
+        }
+    }
+
     public void sendMultipartText(String callingPackage, String destAddr, String scAddr,
             List<String> parts, List<PendingIntent> sentIntents,
             List<PendingIntent> deliveryIntents, int subscription)
@@ -115,6 +140,20 @@ public class MSimIccSmsInterfaceManagerProxy extends ISmsMSim.Stub {
         if (iccSmsIntMgr != null ) {
             iccSmsIntMgr.sendMultipartText(callingPackage, destAddr, scAddr, parts, sentIntents,
                     deliveryIntents);
+        } else {
+            Rlog.e(LOG_TAG,"sendMultipartText iccSmsIntMgr is null for" +
+                          " Subscription:"+subscription);
+        }
+    }
+
+    public void sendMultipartTextWithPriority(String callingPackage, String destAddr, String scAddr,
+            List<String> parts, List<PendingIntent> sentIntents,
+            List<PendingIntent> deliveryIntents, int priority, int subscription)
+            throws android.os.RemoteException {
+        MSimIccSmsInterfaceManager iccSmsIntMgr = getIccSmsInterfaceManager(subscription);
+        if (iccSmsIntMgr != null ) {
+            iccSmsIntMgr.sendMultipartTextWithPriority(callingPackage, destAddr, scAddr,
+                    parts, sentIntents, deliveryIntents, priority);
         } else {
             Rlog.e(LOG_TAG,"sendMultipartText iccSmsIntMgr is null for" +
                           " Subscription:"+subscription);
@@ -230,4 +269,18 @@ public class MSimIccSmsInterfaceManagerProxy extends ISmsMSim.Stub {
         return MSimPhoneFactory.isSMSPromptEnabled();
     }
 
+    /**
+     * Get the capacity count of sms on Icc card.
+     **/
+    public int getSmsCapacityOnIcc(int subscription)
+            throws android.os.RemoteException {
+        MSimIccSmsInterfaceManager iccSmsIntMgr = getIccSmsInterfaceManager(subscription);
+
+        if (iccSmsIntMgr != null ) {
+            return iccSmsIntMgr.getSmsCapacityOnIcc();
+        } else {
+            Rlog.e(LOG_TAG, "iccSmsIntMgr is null for " + " subID: " + subscription);
+            return -1;
+        }
+    }
 }
