@@ -60,15 +60,27 @@ final class MSimGsmSMSDispatcher extends GsmSMSDispatcher {
      * Dispatches standard PDUs to interested applications
      *
      * @param pdus The raw PDUs making up the message
+     * @param indexOnIcc The index of SMS in SIM card
      */
     @Override
-    protected void dispatchPdus(byte[][] pdus) {
+    protected void dispatchPdus(byte[][] pdus, int indexOnIcc) {
         Intent intent = new Intent(Intents.SMS_RECEIVED_ACTION);
         intent.putExtra("pdus", pdus);
         intent.putExtra("format", getFormat());
+        intent.putExtra("index_on_icc", indexOnIcc);
         intent.putExtra(MSimConstants.SUBSCRIPTION_KEY,
                  mPhone.getSubscription()); //Subscription information to be passed in an intent
         dispatch(intent, RECEIVE_SMS_PERMISSION, AppOpsManager.OP_RECEIVE_SMS);
+    }
+
+    /**
+     * Dispatches standard PDUs to interested applications
+     *
+     * @param pdus The raw PDUs making up the message
+     */
+    @Override
+    protected void dispatchPdus(byte[][] pdus) {
+        dispatchPdus(pdus, -1);
     }
 
     /**
