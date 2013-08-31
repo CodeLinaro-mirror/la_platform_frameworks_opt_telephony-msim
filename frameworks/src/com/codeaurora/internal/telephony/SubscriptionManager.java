@@ -49,6 +49,7 @@ import android.os.Handler;
 import android.os.Message;
 import android.os.Registrant;
 import android.os.RegistrantList;
+import android.os.SystemProperties;
 import android.provider.Settings;
 import android.telephony.MSimTelephonyManager;
 import android.telephony.Rlog;
@@ -73,14 +74,25 @@ public class SubscriptionManager extends Handler {
     static final String LOG_TAG = "SubscriptionManager";
 
     private class SetUiccSubsParams {
-        public SetUiccSubsParams(int sub, SubscriptionStatus status) {
+        public SetUiccSubsParams(int sub, SubscriptionStatus status, String appIndexType,
+                int app3gppIndexId,int app3gpp2IndexId, String app3gppStatus,
+                String app3gpp2Status) {
             subId = sub;
             subStatus = status;
+            appType = appIndexType;
+            app3gppId = app3gppIndexId;
+            app3gpp2Id = app3gpp2IndexId;
+            app3gppAppStatus = app3gppStatus;
+            app3gpp2AppStatus = app3gpp2Status;
         }
         public int subId;      // sub id
         public SubscriptionStatus subStatus;  // Activation status - activate or deactivate?
+        public String appType; // App type
+        public int app3gppId; // 3gpp App id
+        public int app3gpp2Id; // 3gpp2 App id
+        public String app3gppAppStatus;
+        public String app3gpp2AppStatus;
     }
-
     /**
      * Class to maintain the current subscription info in SubscriptionManager.
      */
@@ -125,6 +137,8 @@ public class SubscriptionManager extends Handler {
     // Set Subscription Return status
     public static final String SUB_ACTIVATE_SUCCESS = "ACTIVATE SUCCESS";
     public static final String SUB_ACTIVATE_FAILED = "ACTIVATE FAILED";
+    public static final String SUB_GLOBAL_ACTIVATE_FAILED = "GLOBAL ACTIVATE FAILED";
+    public static final String SUB_GLOBAL_DEACTIVATE_FAILED = "GLOBAL DEACTIVATE FAILED";
     public static final String SUB_ACTIVATE_NOT_SUPPORTED = "ACTIVATE NOT SUPPORTED";
     public static final String SUB_DEACTIVATE_SUCCESS = "DEACTIVATE SUCCESS";
     public static final String SUB_DEACTIVATE_FAILED = "DEACTIVATE FAILED";
@@ -137,6 +151,7 @@ public class SubscriptionManager extends Handler {
 
     private RegistrantList[] mSubDeactivatedRegistrants;
     private RegistrantList[] mSubActivatedRegistrants;
+    private RegistrantList mDdsSwitchRegistrants;
 
     private Context mContext;
     private CommandsInterface[] mCi;
@@ -160,6 +175,7 @@ public class SubscriptionManager extends Handler {
 
     private int mCurrentDds;
     private int mQueuedDds;
+    private int mCurrentAppId;
     private boolean mDisableDdsInProgress;
 
     private boolean mSetSubscriptionInProgress = false;
@@ -247,6 +263,7 @@ public class SubscriptionManager extends Handler {
 
         mSubDeactivatedRegistrants = new RegistrantList[mNumPhones];
         mSubActivatedRegistrants = new RegistrantList[mNumPhones];
+        mDdsSwitchRegistrants = new RegistrantList();
         for (int i = 0; i < mNumPhones; i++) {
             mSubDeactivatedRegistrants[i] = new RegistrantList();
             mSubActivatedRegistrants[i] = new RegistrantList();
@@ -359,6 +376,68 @@ public class SubscriptionManager extends Handler {
     }
 
     /**
+     * set the APP of the SIM card
+     *
+     * @param cardIndex card index
+     * @return
+     */
+    public Subscription setDefaultApp(int cardIndex) {
+        SubscriptionData cardSub = mCardSubMgr.getCardSubscriptions(cardIndex);
+        // app info is not available
+        if (cardSub == null || cardSub.getLength() == 0) {
+            return null;
+        }
+
+        if (cardSub.getLength() > 1
+                && !SystemProperties.getBoolean("persist.env.phone.autoprovision", false)) {
+            return null;
+        }
+
+        // try to find the index of the highest priority APP(GLOBAL > RUIM =
+        // USIM > CSIM = SIM)
+        int appIndex = Subscription.SUBSCRIPTION_INDEX_INVALID;
+        for (int i = 0; i < cardSub.getLength(); i++) {
+
+            String appType = cardSub.subscription[i].appType;
+            logd("find the " + appType + " appIndex " + i);
+
+            if ("GLOBAL".equals(appType)) {
+                appIndex = i;
+                break;
+            } else if ("RUIM".equals(appType) || "USIM".equals(appType)) {
+                appIndex = i;
+            } else if (("CSIM".equals(appType) || "SIM".equals(appType))
+                    && appIndex == Subscription.SUBSCRIPTION_INDEX_INVALID) {
+                appIndex = i;
+            }
+        }
+
+        // can not find RUIM/USIM/CSIM/SIM/GLOBAL APP
+        if (appIndex == Subscription.SUBSCRIPTION_INDEX_INVALID) {
+            return null;
+        }
+
+        Subscription subInCard = cardSub.subscription[appIndex];
+        Subscription sub = new Subscription();
+        sub.copyFrom(subInCard);
+        sub.slotId = cardIndex;
+        sub.subId = cardIndex;
+        sub.subStatus = SubscriptionStatus.SUB_ACTIVATE;
+        if (mCardSubMgr.is3gppApp(cardIndex, appIndex)) {
+            sub.m3gppIndex = appIndex;
+            sub.m3gpp2Index = Subscription.SUBSCRIPTION_INDEX_INVALID;
+        } else if (mCardSubMgr.is3gpp2App(cardIndex, appIndex)) {
+            sub.m3gppIndex = Subscription.SUBSCRIPTION_INDEX_INVALID;
+            sub.m3gpp2Index = appIndex;
+        } else {
+            int[] globalAppsIndex = mCardSubMgr.getGlobalAppsIndex(cardIndex);
+            sub.m3gppIndex = globalAppsIndex[0];
+            sub.m3gpp2Index = globalAppsIndex[1];
+        }
+        return sub;
+    }
+
+    /**
      * Handles EVENT_ALL_DATA_DISCONNECTED.
      * This method invoked in case of modem initiated subscription deactivation.
      * Subscription deactivated notification already received and all the data
@@ -407,6 +486,7 @@ public class SubscriptionManager extends Handler {
             logd("Register for the all data disconnect");
             MSimProxyManager.getInstance().registerForAllDataDisconnected(mCurrentDds, this,
                     EVENT_ALL_DATA_DISCONNECTED, new Integer(mCurrentDds));
+            mDdsSwitchRegistrants.notifyRegistrants();
         } else {
             Rlog.d(LOG_TAG, "setDataSubscriptionSource Failed : ");
             // Reset the flag.
@@ -518,6 +598,7 @@ public class SubscriptionManager extends Handler {
             // indication from the lower layers to mark the subscription as deactivated.
             if (subId == mCurrentDds) {
                 logd("Register for the all data disconnect");
+                mDdsSwitchRegistrants.notifyRegistrants();
                 MSimProxyManager.getInstance().registerForAllDataDisconnected(subId, this,
                         EVENT_ALL_DATA_DISCONNECTED, new Integer(subId));
             } else {
@@ -537,6 +618,7 @@ public class SubscriptionManager extends Handler {
      */
     private void processSetUiccSubscriptionDone(AsyncResult ar) {
         SetUiccSubsParams setSubParam = (SetUiccSubsParams)ar.userObj;
+        boolean saveGlobalSettings = false;
         String cause = null;
         SubscriptionStatus subStatus = SubscriptionStatus.SUB_INVALID;
         Subscription currentSub = null;
@@ -547,9 +629,94 @@ public class SubscriptionManager extends Handler {
            return;
         }
 
-        if (ar.exception != null) {
+        if (setSubParam.appType.equals("GLOBAL") &&
+                (setSubParam.subStatus == SubscriptionStatus.SUB_ACTIVATE)) {
+            if ((mCardSubMgr.is3gppApp(setSubParam.subId, setSubParam.app3gppId)) &&
+                   setSubParam.app3gppAppStatus == SUB_NOT_CHANGED) {
+                if (ar.exception == null) {
+                    mCurrentAppId = setSubParam.app3gppId;
+                    setSubParam.app3gppAppStatus = SUB_ACTIVATE_SUCCESS;
+                } else {
+                    setSubParam.app3gppAppStatus = SUB_ACTIVATE_FAILED;
+                }
+            }
+            if ((mCardSubMgr.is3gpp2App(setSubParam.subId, setSubParam.app3gpp2Id)) &&
+                     setSubParam.app3gpp2AppStatus == SUB_NOT_CHANGED) {
+                if (ar.exception == null) {
+                    mCurrentAppId = setSubParam.app3gpp2Id;
+                    setSubParam.app3gpp2AppStatus = SUB_ACTIVATE_SUCCESS;
+                } else {
+                    setSubParam.app3gpp2AppStatus = SUB_ACTIVATE_FAILED;
+                }
+            }
+            if (setSubParam.app3gppAppStatus == SUB_NOT_CHANGED ||
+                  setSubParam.app3gpp2AppStatus == SUB_NOT_CHANGED) {
+                return;
+            }
+            if (setSubParam.app3gppAppStatus == SUB_ACTIVATE_SUCCESS
+                    && setSubParam.app3gpp2AppStatus == SUB_ACTIVATE_SUCCESS) {
+                subStatus = SubscriptionStatus.SUB_ACTIVATED;
+                cause = SUB_ACTIVATE_SUCCESS;
+                currentSub = mActivatePending.get(SubscriptionId.values()[setSubParam.subId]);
+            } else if (setSubParam.app3gppAppStatus == SUB_ACTIVATE_FAILED
+                      && setSubParam.app3gpp2AppStatus == SUB_ACTIVATE_FAILED) {
+                cause = SUB_ACTIVATE_FAILED;
+                subStatus = SubscriptionStatus.SUB_DEACTIVATED;
+                currentSub = mActivatePending.get(SubscriptionId.values()[setSubParam.subId]);
+            } else {
+                saveGlobalSettings = true;
+                subStatus = SubscriptionStatus.SUB_ACTIVATED;
+                cause = SUB_GLOBAL_ACTIVATE_FAILED;
+                currentSub = mCardSubMgr.getCardSubscriptions(
+                        setSubParam.subId).subscription[mCurrentAppId];
+            }
+            mActivatePending.put(SubscriptionId.values()[setSubParam.subId], null);
+        } else if (setSubParam.appType.equals("GLOBAL") &&
+                (setSubParam.subStatus == SubscriptionStatus.SUB_DEACTIVATE)) {
+            if ((mCardSubMgr.is3gppApp(setSubParam.subId, setSubParam.app3gppId)) &&
+                   setSubParam.app3gppAppStatus == SUB_NOT_CHANGED) {
+                if (ar.exception == null) {
+                    mCurrentAppId = setSubParam.app3gppId;
+                    setSubParam.app3gppAppStatus = SUB_DEACTIVATE_SUCCESS;
+                } else {
+                    setSubParam.app3gppAppStatus = SUB_DEACTIVATE_FAILED;
+                }
+            }
+            if ((mCardSubMgr.is3gpp2App(setSubParam.subId, setSubParam.app3gpp2Id)) &&
+                     setSubParam.app3gpp2AppStatus == SUB_NOT_CHANGED) {
+                if (ar.exception == null) {
+                    mCurrentAppId = setSubParam.app3gpp2Id;
+                    setSubParam.app3gpp2AppStatus = SUB_DEACTIVATE_SUCCESS;
+                } else {
+                    setSubParam.app3gpp2AppStatus = SUB_DEACTIVATE_FAILED;
+                }
+            }
+            if (setSubParam.app3gppAppStatus == SUB_NOT_CHANGED ||
+                  setSubParam.app3gpp2AppStatus == SUB_NOT_CHANGED) {
+                return;
+            }
+            if (setSubParam.app3gppAppStatus == SUB_DEACTIVATE_SUCCESS
+                    && setSubParam.app3gpp2AppStatus == SUB_DEACTIVATE_SUCCESS) {
+                subStatus = SubscriptionStatus.SUB_DEACTIVATED;
+                cause = SUB_DEACTIVATE_SUCCESS;
+                currentSub = mDeactivatePending.get(SubscriptionId.values()[setSubParam.subId]);
+                notifySubscriptionDeactivated(setSubParam.subId);
+            } else if (setSubParam.app3gppAppStatus == SUB_DEACTIVATE_FAILED
+                      && setSubParam.app3gpp2AppStatus == SUB_DEACTIVATE_FAILED) {
+                cause = SUB_DEACTIVATE_FAILED;
+                subStatus = SubscriptionStatus.SUB_ACTIVATED;
+                currentSub = mDeactivatePending.get(SubscriptionId.values()[setSubParam.subId]);
+            } else {
+                saveGlobalSettings = true;
+                subStatus = SubscriptionStatus.SUB_DEACTIVATED;
+                cause = SUB_GLOBAL_DEACTIVATE_FAILED;
+                currentSub = mCardSubMgr.getCardSubscriptions(
+                        setSubParam.subId).subscription[mCurrentAppId];
+                notifySubscriptionDeactivated(setSubParam.subId);
+            }
+            mDeactivatePending.put(SubscriptionId.values()[setSubParam.subId], null);
+        } else if (ar.exception != null) {
             // SET_UICC_SUBSCRIPTION failed
-
             if (ar.exception instanceof CommandException ) {
                 CommandException.Error error = ((CommandException) (ar.exception))
                     .getCommandError();
@@ -562,7 +729,6 @@ public class SubscriptionManager extends Handler {
                     }
                 }
             }
-
             if (setSubParam.subStatus == SubscriptionStatus.SUB_ACTIVATE) {
                 // Set uicc subscription failed for activating the sub.
                 logd("subscription of SUB:" + setSubParam.subId + " Activate Failed");
@@ -638,7 +804,7 @@ public class SubscriptionManager extends Handler {
                 subStatus,
                 cause);
         // do not saveUserPreferredSubscription in case of failure
-        if (ar.exception == null) {
+        if (ar.exception == null || saveGlobalSettings) {
             saveUserPreferredSubscription(setSubParam.subId,
                     getCurrentSubscription(SubscriptionId.values()[setSubParam.subId]));
         } else {
@@ -676,6 +842,10 @@ public class SubscriptionManager extends Handler {
         }
 
         return result;
+    }
+
+    public int getSlotId(int subscription) {
+         return getCurrentSubscription(subscription).slotId;
     }
 
     /**
@@ -869,6 +1039,9 @@ public class SubscriptionManager extends Handler {
 
             logd("updateActivatePendingList: cardIndex = " + cardIndex
                     + "\n Card Sub Info = " + cardSubInfo);
+            if (cardSubInfo == null) {
+                return;
+            }
 
             Subscription userSub = mUserPrefSubs.subscription[cardIndex];
             int subId = userSub.subId;
@@ -893,6 +1066,14 @@ public class SubscriptionManager extends Handler {
                 sub.subId = subId;
                 sub.subStatus = SubscriptionStatus.SUB_ACTIVATE;
                 mActivatePending.put(SubscriptionId.values()[subId], sub);
+            } else {
+                Subscription sub = setDefaultApp(cardIndex);
+                if (sub != null
+                        && !(userSub.subStatus == SubscriptionStatus.SUB_DEACTIVATED && sub
+                                .isSame(userSub))) {
+                    logd("enable the SIM card on sub" + cardIndex + " by auto provisioning");
+                    mActivatePending.put(SubscriptionId.values()[subId], sub);
+                }
             }
 
             // If this is a new card(no user preferred subscriptions are from
@@ -963,14 +1144,16 @@ public class SubscriptionManager extends Handler {
      * Starts the SetSubscription activity.
      */
     void notifyNewCardsAvailable() {
-        logd("notifyNewCardsAvailable" );
-        Intent setSubscriptionIntent = new Intent(Intent.ACTION_MAIN);
-        setSubscriptionIntent.setClassName("com.android.phone",
-                "com.android.phone.SetSubscription");
-        setSubscriptionIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        setSubscriptionIntent.putExtra("NOTIFY_NEW_CARD_AVAILABLE", true);
+        if (SystemProperties.getBoolean("persist.env.phone.newsim", false)) {
+            logd("notifyNewCardsAvailable");
+            Intent setSubscriptionIntent = new Intent(Intent.ACTION_MAIN);
+            setSubscriptionIntent.setClassName("com.android.phone",
+                    "com.android.phone.SetSubscription");
+            setSubscriptionIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            setSubscriptionIntent.putExtra("NOTIFY_NEW_CARD_AVAILABLE", true);
 
-        mContext.startActivity(setSubscriptionIntent);
+            mContext.startActivity(setSubscriptionIntent);
+        }
     }
 
     private boolean isAllRadioOn() {
@@ -1068,6 +1251,40 @@ public class SubscriptionManager extends Handler {
         }
     }
 
+    private void setUiccSubscription(Subscription newSub) {
+        if (newSub.appType.equals("GLOBAL")) {
+            int globalAppsIndex[] = mCardSubMgr.getGlobalAppsIndex(newSub.slotId);
+            SetUiccSubsParams globalSetSubParam = new SetUiccSubsParams(
+                    newSub.subId, newSub.subStatus, newSub.appType, globalAppsIndex[0],
+                    globalAppsIndex[1], SUB_NOT_CHANGED, SUB_NOT_CHANGED);
+
+            for (int i=0; i < globalAppsIndex.length; i++) {
+                Message msgSetUiccSubDone = Message.obtain(this,
+                        EVENT_SET_UICC_SUBSCRIPTION_DONE,
+                        globalSetSubParam);
+                mCi[newSub.subId].setUiccSubscription(newSub.slotId,
+                        globalAppsIndex[i],
+                        newSub.subId,
+                        newSub.subStatus.ordinal(),
+                        msgSetUiccSubDone);
+            }
+        } else {
+            SetUiccSubsParams setSubParam = new SetUiccSubsParams(
+                    newSub.subId, newSub.subStatus, newSub.appType,
+                    Subscription.SUBSCRIPTION_INDEX_INVALID,
+                    Subscription.SUBSCRIPTION_INDEX_INVALID,
+                    SUB_NOT_CHANGED, SUB_NOT_CHANGED);
+            Message msgSetUiccSubDone = Message.obtain(this,
+                    EVENT_SET_UICC_SUBSCRIPTION_DONE,
+                    setSubParam);
+            mCi[newSub.subId].setUiccSubscription(newSub.slotId,
+                    newSub.getAppIndex(),
+                    newSub.subId,
+                    newSub.subStatus.ordinal(),
+                    msgSetUiccSubDone);
+        }
+    }
+
     /**
      * Start one deactivate from the pending deactivate request queue.
      * If the deactivate is required for the DDS SUB, then initiate
@@ -1101,16 +1318,7 @@ public class SubscriptionManager extends Handler {
                     mSetDdsRequired = true;
                 } else {
                     logd("startNextPendingDeactivateRequests: Deactivating now");
-                    SetUiccSubsParams setSubParam = new SetUiccSubsParams(
-                            newSub.subId, newSub.subStatus);
-                    Message msgSetUiccSubDone = Message.obtain(this,
-                            EVENT_SET_UICC_SUBSCRIPTION_DONE,
-                            setSubParam);
-                    mCi[newSub.subId].setUiccSubscription(newSub.slotId,
-                            newSub.getAppIndex(),
-                            newSub.subId,
-                            newSub.subStatus.ordinal(),
-                            msgSetUiccSubDone);
+                    setUiccSubscription(newSub);
                 }
                 // process one request at a time!!
                 return true;
@@ -1182,17 +1390,7 @@ public class SubscriptionManager extends Handler {
                 MSimProxyManager.getInstance().checkAndUpdatePhoneObject(newSub);
 
                 logd("startNextPendingActivateRequests: Activating SUB : " + newSub);
-                SetUiccSubsParams setSubParam = new SetUiccSubsParams(
-                        newSub.subId, newSub.subStatus);
-                Message msgSetUiccSubDone = Message.obtain(this,
-                        EVENT_SET_UICC_SUBSCRIPTION_DONE,
-                        setSubParam);
-                mCi[newSub.subId].setUiccSubscription(newSub.slotId,
-                        newSub.getAppIndex(),
-                        newSub.subId,
-                        newSub.subStatus.ordinal(),
-                        msgSetUiccSubDone);
-
+                setUiccSubscription(newSub);
                 // process one request at a time!!
                 return true;
             }
@@ -1219,7 +1417,6 @@ public class SubscriptionManager extends Handler {
         if (subStatus == SubscriptionStatus.SUB_ACTIVATED) {
             getCurrentSubscription(sub).copyFrom(subscription);
         } else {
-            getCurrentSubscription(sub).clear();
             // If not activated, mark as deactivated always!!
             subStatus = SubscriptionStatus.SUB_DEACTIVATED;
         }
@@ -1447,6 +1644,19 @@ public class SubscriptionManager extends Handler {
     public void unregisterForSubscriptionDeactivated(int subId, Handler h) {
         synchronized (mSubDeactivatedRegistrants[subId]) {
             mSubDeactivatedRegistrants[subId].remove(h);
+        }
+    }
+
+    public void registerForDdsSwitch(Handler h, int what, Object obj) {
+        Registrant r = new Registrant (h, what, obj);
+        synchronized (mDdsSwitchRegistrants) {
+            mDdsSwitchRegistrants.add(r);
+        }
+    }
+
+    public void unregisterForDdsSwitch(Handler h) {
+        synchronized (mDdsSwitchRegistrants) {
+            mDdsSwitchRegistrants.remove(h);
         }
     }
 
