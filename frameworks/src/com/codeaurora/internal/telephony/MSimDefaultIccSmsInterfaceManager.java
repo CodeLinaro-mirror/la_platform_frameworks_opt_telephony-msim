@@ -196,6 +196,47 @@ public class MSimDefaultIccSmsInterfaceManager extends ISms.Stub {
         return null;
     }
 
+    public void sendMultipartTextWithPriority(String callingPkg, String destinationAddress,
+            String scAddress, List<String> parts, List<PendingIntent> sentIntents,
+            List<PendingIntent> deliveryIntents, int priority) {
+        MSimIccSmsInterfaceManager iccSmsIntMgr = getIccSmsInterfaceManager();
+        if (iccSmsIntMgr != null ) {
+            iccSmsIntMgr.sendMultipartTextWithPriority(callingPkg, destinationAddress,
+                    scAddress, parts, sentIntents, deliveryIntents, priority);
+        } else {
+            Rlog.e(LOG_TAG, "sendMultipartTextWithPriority iccSmsIntMgr is null");
+        }
+    }
+
+    public int getSmsCapacityOnIcc() {
+        MSimIccSmsInterfaceManager iccSmsIntMgr = getIccSmsInterfaceManager();
+        if (iccSmsIntMgr != null ) {
+            iccSmsIntMgr.getSmsCapacityOnIcc();
+        } else {
+            Rlog.e(LOG_TAG, "getSmsCapacityOnIcc iccSmsIntMgr is null");
+        }
+        return 0;
+    }
+
+    public int copyMessageToIccGetEfIndex(int status, byte[] pdu, byte[] smsc) {
+        MSimIccSmsInterfaceManager iccSmsIntMgr = getIccSmsInterfaceManager();
+        if (iccSmsIntMgr != null ) {
+            iccSmsIntMgr.copyMessageToIccGetEfIndex(status, pdu, smsc);
+        } else {
+            Rlog.e(LOG_TAG, "copyMessageToIccGetEfIndex iccSmsIntMgr is null");
+        }
+        return -1;
+    }
+
+    public void processCachedLongSms() {
+        MSimIccSmsInterfaceManager iccSmsIntMgr = getIccSmsInterfaceManager();
+        if (iccSmsIntMgr != null ) {
+            iccSmsIntMgr.processCachedLongSms();
+        } else {
+            Rlog.e(LOG_TAG, "processCachedLongSms iccSmsIntMgr is null");
+        }
+    }
+
     /**
      * get sms interface manager object from user preferred sms subscription
      * related phone proxy object.
