@@ -180,6 +180,11 @@ public class MSimIccProvider extends IccProvider {
         String anrs = initialValues.getAsString("anrs");
         if (DBG)
             log("insert into subscription " + subscription + ", [" + tag + ", " + number + "]");
+        /*As part of 3GPP 51.011, number field is mandatory while storing in the
+          SIM for both ADN and FDN */
+        if (TextUtils.isEmpty(number)) {
+            return null;
+        }
         // TODO(): Read email instead of sending null.
         ContentValues mValues = new ContentValues();
         mValues.put(STR_TAG, "");
