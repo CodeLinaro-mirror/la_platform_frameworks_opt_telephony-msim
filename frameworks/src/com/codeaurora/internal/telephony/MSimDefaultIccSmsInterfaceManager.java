@@ -91,6 +91,18 @@ public class MSimDefaultIccSmsInterfaceManager extends ISms.Stub {
         }
     }
 
+    public void sendDataWithOrgPort(String callingPackage, String destAddr, String scAddr,
+            int destPort, int orgPort, byte[] data, PendingIntent sentIntent,
+            PendingIntent deliveryIntent) {
+        MSimIccSmsInterfaceManager iccSmsIntMgr = getIccSmsInterfaceManager();
+        if (iccSmsIntMgr != null) {
+            iccSmsIntMgr.sendDataWithOrgPort(callingPackage, destAddr, scAddr, destPort, orgPort,
+                    data, sentIntent, deliveryIntent);
+        } else {
+            Rlog.e(LOG_TAG,"sendData iccSmsIntMgr is null ");
+        }
+    }
+
     public void sendText(String callingPackage, String destAddr, String scAddr,
             String text, PendingIntent sentIntent, PendingIntent deliveryIntent) {
         MSimIccSmsInterfaceManager iccSmsIntMgr = getIccSmsInterfaceManager();
