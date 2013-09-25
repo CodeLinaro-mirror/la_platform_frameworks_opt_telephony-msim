@@ -26,6 +26,7 @@ import android.os.Message;
 import android.os.RegistrantList;
 import android.provider.Settings;
 import android.telephony.Rlog;
+import android.telephony.ServiceState;
 
 import com.android.internal.telephony.DctConstants;
 import com.android.internal.telephony.dataconnection.ApnContext;
@@ -91,6 +92,8 @@ public final class MSimDcTracker extends DcTracker {
                 DctConstants.EVENT_PS_RESTRICT_ENABLED, null);
         mPhone.getServiceStateTracker().registerForPsRestrictedDisabled(this,
                 DctConstants.EVENT_PS_RESTRICT_DISABLED, null);
+        SubscriptionManager.getInstance().registerForDdsSwitch(this,
+               DctConstants.EVENT_CLEAN_UP_ALL_CONNECTIONS, null);
     }
 
     protected void unregisterForAllEvents() {
@@ -111,6 +114,7 @@ public final class MSimDcTracker extends DcTracker {
         mPhone.getServiceStateTracker().unregisterForRoamingOff(this);
         mPhone.getServiceStateTracker().unregisterForPsRestrictedEnabled(this);
         mPhone.getServiceStateTracker().unregisterForPsRestrictedDisabled(this);
+        SubscriptionManager.getInstance().unregisterForDdsSwitch(this);
     }
 
     @Override
@@ -123,6 +127,14 @@ public final class MSimDcTracker extends DcTracker {
             case DctConstants.EVENT_SET_INTERNAL_DATA_ENABLE:
                 boolean enabled = (msg.arg1 == DctConstants.ENABLED) ? true : false;
                 onSetInternalDataEnabled(enabled, (Message) msg.obj);
+                break;
+
+            case DctConstants.EVENT_CLEAN_UP_ALL_CONNECTIONS:
+                Message mCause = obtainMessage(DctConstants.EVENT_CLEAN_UP_ALL_CONNECTIONS, null);
+                if ((msg.obj != null) && (msg.obj instanceof String)) {
+                    mCause.obj = msg.obj;
+                }
+                super.handleMessage(mCause);
                 break;
 
             default:
@@ -250,16 +262,20 @@ public final class MSimDcTracker extends DcTracker {
 
     @Override
     protected IccRecords getUiccCardApplication() {
-        if (mPhone instanceof MSimGSMPhone) {
-            int appType = UiccController.APP_FAM_3GPP;
-            return  ((MSimUiccController)mUiccController).getIccRecords(SubscriptionManager.
-                getInstance().getSlotId(((MSimGSMPhone)mPhone).getSubscription()), appType);
-        } else if (mPhone instanceof MSimCDMALTEPhone) {
-            int appType = UiccController.APP_FAM_3GPP2;
-            return  ((MSimUiccController)mUiccController).getIccRecords(SubscriptionManager.
-                getInstance().getSlotId(((MSimCDMALTEPhone)mPhone).getSubscription()), appType);
+        int dataRat = mPhone.getServiceState().getRilDataRadioTechnology();
+        int appType = -1;
+        IccRecords rec = null;
+        log("getUiccCardApplication: dataRat=" + ServiceState.rilRadioTechnologyToString(dataRat));
+        if (ServiceState.isGsm(dataRat) || dataRat == ServiceState.RIL_RADIO_TECHNOLOGY_EHRPD) {
+            appType = UiccController.APP_FAM_3GPP;
+        } else if (ServiceState.isCdma(dataRat)) {
+            appType = UiccController.APP_FAM_3GPP2;
         }
-        return null;
+        if (appType != -1) {
+            rec = ((MSimUiccController)mUiccController).getIccRecords(
+                    SubscriptionManager.getInstance().getSlotId(mPhone.getSubscription()), appType);
+        }
+        return rec;
     }
 
     @Override
