@@ -423,17 +423,6 @@ public class SubscriptionManager extends Handler {
         sub.slotId = cardIndex;
         sub.subId = cardIndex;
         sub.subStatus = SubscriptionStatus.SUB_ACTIVATE;
-        if (mCardSubMgr.is3gppApp(cardIndex, appIndex)) {
-            sub.m3gppIndex = appIndex;
-            sub.m3gpp2Index = Subscription.SUBSCRIPTION_INDEX_INVALID;
-        } else if (mCardSubMgr.is3gpp2App(cardIndex, appIndex)) {
-            sub.m3gppIndex = Subscription.SUBSCRIPTION_INDEX_INVALID;
-            sub.m3gpp2Index = appIndex;
-        } else {
-            int[] globalAppsIndex = mCardSubMgr.getGlobalAppsIndex(cardIndex);
-            sub.m3gppIndex = globalAppsIndex[0];
-            sub.m3gpp2Index = globalAppsIndex[1];
-        }
         return sub;
     }
 
