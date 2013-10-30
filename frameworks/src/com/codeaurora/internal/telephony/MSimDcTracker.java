@@ -446,6 +446,9 @@ public final class MSimDcTracker extends DcTracker {
     }
 
     protected void notifyAllDataDisconnected() {
+        mEnableFailFastRefCounter = 0;
+        mFailFast = false;
+
         mAllDataDisconnectedRegistrants.notifyRegistrants();
     }
 
@@ -454,7 +457,7 @@ public final class MSimDcTracker extends DcTracker {
 
         if (isDisconnected()) {
             log("notify All Data Disconnected");
-            mAllDataDisconnectedRegistrants.notifyRegistrants();
+            notifyAllDataDisconnected();
         }
     }
 
