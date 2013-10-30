@@ -42,6 +42,8 @@ import com.android.internal.telephony.uicc.UiccCardApplication;
 final class MSimCdmaLteServiceStateTracker extends CdmaLteServiceStateTracker {
     static final String LOG_TAG = "CDMA";
     protected static final int EVENT_ALL_DATA_DISCONNECTED = 1001;
+    // send update SPN event any way at first time
+    private boolean mUpdateSpnAnyway = true;
     public MSimCdmaLteServiceStateTracker(MSimCDMALTEPhone phone) {
         super(phone);
     }
@@ -57,7 +59,8 @@ final class MSimCdmaLteServiceStateTracker extends CdmaLteServiceStateTracker {
     protected void updateSpnDisplay() {
         // mOperatorAlphaLong contains the ERI text
         String plmn = mSS.getOperatorAlphaLong();
-        if (!TextUtils.equals(plmn, mCurPlmn)) {
+        if (!TextUtils.equals(plmn, mCurPlmn) || mUpdateSpnAnyway) {
+            mUpdateSpnAnyway = false;
             // Allow A blank plmn, "" to set showPlmn to true. Previously, we
             // would set showPlmn to true only if plmn was not empty, i.e. was not
             // null and not blank. But this would cause us to incorrectly display
