@@ -103,6 +103,12 @@ public final class MSimGsmServiceStateTracker extends GsmServiceStateTracker {
         } else if (mSS.getState() == ServiceState.STATE_IN_SERVICE) {
             // In either home or roaming service
             plmn = mSS.getOperatorAlphaLong();
+            if (SystemProperties.getBoolean("persist.env.sys.shortplmn", false)) {
+                plmn = mSS.getOperatorAlphaShort();
+                if (TextUtils.isEmpty(plmn)) {
+                   plmn = mSS.getOperatorAlphaLong();
+                }
+            }
             showPlmn = !TextUtils.isEmpty(plmn) &&
                     ((rule & SIMRecords.SPN_RULE_SHOW_PLMN)
                             == SIMRecords.SPN_RULE_SHOW_PLMN);

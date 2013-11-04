@@ -20,6 +20,7 @@ package com.codeaurora.telephony.msim;
 
 import android.content.Intent;
 import android.os.Message;
+import android.os.SystemProperties;
 import android.os.UserHandle;
 import android.telephony.MSimTelephonyManager;
 import android.telephony.Rlog;
@@ -57,6 +58,12 @@ final class MSimCdmaLteServiceStateTracker extends CdmaLteServiceStateTracker {
     protected void updateSpnDisplay() {
         // mOperatorAlphaLong contains the ERI text
         String plmn = mSS.getOperatorAlphaLong();
+        if (SystemProperties.getBoolean("persist.env.sys.shortplmn", false)) {
+            plmn = mSS.getOperatorAlphaShort();
+            if (TextUtils.isEmpty(plmn)) {
+                plmn = mSS.getOperatorAlphaShort();
+            }
+        }
         if (!TextUtils.equals(plmn, mCurPlmn)) {
             // Allow A blank plmn, "" to set showPlmn to true. Previously, we
             // would set showPlmn to true only if plmn was not empty, i.e. was not
