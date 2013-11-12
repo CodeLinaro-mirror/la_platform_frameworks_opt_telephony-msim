@@ -176,6 +176,14 @@ public class SubscriptionManager extends Handler {
     private int mCurrentDds;
     private int mQueuedDds;
     private int mCurrentAppId;
+
+    private Subscription mUserDefaultSub = null;
+    private Subscription mUserPreferredVoice = null;
+    private Subscription mUserPreferredData = null;
+    private Subscription mUserPreferredSMS = null;
+    private boolean isVoicePrompt = false;
+    private boolean isSMSPrompt = false;
+
     private boolean mDisableDdsInProgress;
 
     private boolean mSetSubscriptionInProgress = false;
@@ -872,6 +880,12 @@ public class SubscriptionManager extends Handler {
         // If preferred subscription is deactivated then check next available subscription and
         // set that subscription as preferred for voice/sms/data.
         if (activeSubCount > 0 && activeSubCount < mNumPhones) {
+            // Save the user preferred status before we change anything
+            mUserDefaultSub = getCurrentSubscription(MSimPhoneFactory.getDefaultSubscription());
+            mUserPreferredVoice = getCurrentSubscription(MSimPhoneFactory.getVoiceSubscription());
+            mUserPreferredData = getCurrentSubscription(MSimPhoneFactory.getDataSubscription());
+            mUserPreferredSMS = getCurrentSubscription(MSimPhoneFactory.getSMSSubscription());
+
             int subscription = MSimPhoneFactory.getVoiceSubscription();
             SubscriptionId subId = SubscriptionId.values()[subscription];
             if (getCurrentSubscriptionStatus(subId) != SubscriptionStatus.SUB_ACTIVATED) {
@@ -879,6 +893,8 @@ public class SubscriptionManager extends Handler {
                 MSimPhoneFactory.setVoiceSubscription(subscription);
                 MSimPhoneFactory.setPrioritySubscription(subscription);
                 if (activeSubCount == 1) {
+                    // Save the voice prompt status before we disable it.
+                    isVoicePrompt = MSimPhoneFactory.isPromptEnabled();
                     MSimPhoneFactory.setPromptEnabled(false);
                 }
             }
@@ -888,6 +904,8 @@ public class SubscriptionManager extends Handler {
                 subscription = getNextActiveSubscription(subscription);
                 MSimPhoneFactory.setSMSSubscription(subscription);
                 if (activeSubCount == 1) {
+                    // Save the SMS prompt status before we disable it.
+                    isSMSPrompt = MSimPhoneFactory.isSMSPromptEnabled();
                     MSimPhoneFactory.setSMSPromptEnabled(false);
                 }
             }
@@ -927,6 +945,43 @@ public class SubscriptionManager extends Handler {
                     mSetDdsRequired = true;
                     mCurrentDds = subscription;
                     //MSimPhoneFactory.setDataSubscription(mCurrentDds);
+                }
+            }
+        } else if (activeSubCount == mNumPhones) {
+            // If all the subs are active
+            // We should recover the user preferred status which we saved before
+            if (mUserPreferredVoice != null
+                    && !mUserPreferredVoice.isSame(getCurrentSubscription(MSimPhoneFactory
+                            .getVoiceSubscription()))) {
+                MSimPhoneFactory.setVoiceSubscription(mUserPreferredVoice.subId);
+                MSimPhoneFactory.setPrioritySubscription(mUserPreferredVoice.subId);
+                MSimPhoneFactory.setPromptEnabled(isVoicePrompt);
+            }
+            if (mUserPreferredSMS != null
+                    && !mUserPreferredSMS.isSame(getCurrentSubscription(MSimPhoneFactory
+                            .getSMSSubscription()))) {
+                MSimPhoneFactory.setSMSSubscription(mUserPreferredSMS.subId);
+                MSimPhoneFactory.setSMSPromptEnabled(isSMSPrompt);
+            }
+            if (mUserDefaultSub != null
+                    && !mUserDefaultSub.isSame(getCurrentSubscription(MSimPhoneFactory
+                            .getDefaultSubscription()))) {
+                MSimPhoneFactory.setDefaultSubscription(mUserDefaultSub.subId);
+            }
+            if (mUserPreferredData != null
+                    && !mUserPreferredData.isSame(getCurrentSubscription(mCurrentDds))) {
+                SubscriptionId subId = SubscriptionId.values()[mUserPreferredData.subId];
+                if (getCurrentSubscriptionReadiness(subId)) {
+                    mQueuedDds = mUserPreferredData.subId;
+                    Message callback = Message.obtain(this, EVENT_SET_DATA_SUBSCRIPTION_DONE,
+                            Integer.toString(mUserPreferredData.subId));
+                    mDisableDdsInProgress = true;
+                    logd("update setDataSubscription to " + mUserPreferredData.subId);
+                    mCi[mUserPreferredData.subId].setDataSubscription(callback);
+                    mSetDdsRequired = false;
+                } else {
+                    mSetDdsRequired = true;
+                    mCurrentDds = mUserPreferredData.subId;
                 }
             }
         }
