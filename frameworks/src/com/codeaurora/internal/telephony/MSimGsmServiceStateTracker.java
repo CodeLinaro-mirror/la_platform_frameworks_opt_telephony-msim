@@ -36,7 +36,9 @@ import com.android.internal.telephony.MSimConstants;
 import com.android.internal.telephony.Phone;
 import com.android.internal.telephony.TelephonyIntents;
 import com.android.internal.telephony.uicc.IccRecords;
+import com.android.internal.telephony.uicc.IccCardStatus.CardState;
 import com.android.internal.telephony.uicc.SIMRecords;
+import com.android.internal.telephony.uicc.UiccCard;
 import com.android.internal.telephony.uicc.UiccCardApplication;
 import com.android.internal.telephony.uicc.UiccController;
 
@@ -95,8 +97,15 @@ public final class MSimGsmServiceStateTracker extends GsmServiceStateTracker {
                         getText(com.android.internal.R.string.emergency_calls_only).toString();
             } else {
                 // No service at all
-                plmn = Resources.getSystem().
-                        getText(com.android.internal.R.string.lockscreen_carrier_default).toString();
+                UiccCard card = ((MSimUiccController) mUiccController).getUiccCard(
+                        ((MSimGSMPhone)mPhone).getSubscription());
+                if(card.getCardState() == CardState.CARDSTATE_PRESENT) {
+                    plmn = Resources.getSystem().getText(
+                            com.android.internal.R.string.lockscreen_carrier_default).toString();
+                } else {
+                    // If there isn't SIM card, didn't show plmn
+                    showPlmn = false;
+                }
             }
             if (DBG) log("updateSpnDisplay: radio is on but out " +
                     "of service, set plmn='" + plmn + "'");
