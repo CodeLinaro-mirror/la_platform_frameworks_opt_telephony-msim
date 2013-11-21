@@ -99,7 +99,7 @@ public final class MSimGsmServiceStateTracker extends GsmServiceStateTracker {
                 // No service at all
                 UiccCard card = ((MSimUiccController) mUiccController).getUiccCard(
                         ((MSimGSMPhone)mPhone).getSubscription());
-                if(card.getCardState() == CardState.CARDSTATE_PRESENT) {
+                if(card != null && card.getCardState() == CardState.CARDSTATE_PRESENT) {
                     plmn = Resources.getSystem().getText(
                             com.android.internal.R.string.lockscreen_carrier_default).toString();
                 } else {
