@@ -425,6 +425,15 @@ public class MSimCDMALTEPhone extends CDMALTEPhone {
     }
 
     @Override
+    protected void updateCardInPhoneBook() {
+        if (mUiccController == null) {
+            return;
+        }
+        UiccCard card = ((MSimUiccController) mUiccController).getUiccCard(mSubscription);
+        mRuimPhoneBookInterfaceManager.setIccCard(card);
+    }
+
+    @Override
     protected void setCardInPhoneBook() {
         if (mUiccController == null || mSubscriptionData == null) {
             return;
