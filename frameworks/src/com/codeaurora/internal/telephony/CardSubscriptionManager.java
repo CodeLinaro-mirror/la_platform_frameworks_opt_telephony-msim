@@ -47,13 +47,11 @@ import com.android.internal.telephony.uicc.UiccController;
 import com.android.internal.telephony.uicc.UiccCardApplication;
 
 import android.content.Context;
-import android.content.Intent;
 import android.os.AsyncResult;
 import android.os.Handler;
 import android.os.Message;
 import android.os.Registrant;
 import android.os.RegistrantList;
-import android.os.SystemProperties;
 import android.telephony.MSimTelephonyManager;
 import android.telephony.Rlog;
 
@@ -153,7 +151,6 @@ public class CardSubscriptionManager extends Handler {
     private static CardSubscriptionManager sCardSubscriptionManager;
 
 
-    private Context mContext;
     private CommandsInterface[] mCi;
     private MSimUiccController mUiccController;
     private int mNumPhones = MSimTelephonyManager.getDefault().getPhoneCount();
@@ -172,7 +169,6 @@ public class CardSubscriptionManager extends Handler {
             new ArrayList<CardInfo>(mNumPhones);
     private boolean mAllCardsInfoAvailable = false;
 
-    private static boolean mCheckNoUIM = true;
     //***** Class Methods
     public static CardSubscriptionManager getInstance(Context context, MSimUiccController uiccMgr,
             CommandsInterface[] ci) {
@@ -192,7 +188,6 @@ public class CardSubscriptionManager extends Handler {
             CommandsInterface[] ci) {
         logd("Constructor - Enter");
 
-        mContext = context;
         mCi = ci;
         mUiccController = uiccManager;
 
@@ -713,30 +708,9 @@ public class CardSubscriptionManager extends Handler {
         // Required to notify only once!!!
         // Notify if all card info is available.
         if (isValidCards() && !mAllCardsInfoAvailable && mRadioOn[cardIndex]) {
-            if (SystemProperties.getBoolean("persist.env.phone.checknouim", false)) {
-                checkNoUIM();
-            }
             mAllCardsInfoAvailable = true;
             notifyAllCardsInfoAvailable();
         }
-    }
-
-    //send no UIM intent when there is no UIM card
-    private void checkNoUIM() {
-        if (mCheckNoUIM && !isCardPresent()) {
-            Intent intent = new Intent("android.intent.action.NO_UIM");
-            mContext.sendBroadcast(intent);
-            mCheckNoUIM = false;
-        }
-    }
-
-    private boolean isCardPresent() {
-        for (CardInfo cardInfo : mUiccCardList) {
-            if (cardInfo != null && cardInfo.getCardState() == CardState.CARDSTATE_PRESENT) {
-                return true;
-            }
-        }
-        return false;
     }
 
     public synchronized void registerForSimStateChanged(Handler h, int what, Object obj) {
