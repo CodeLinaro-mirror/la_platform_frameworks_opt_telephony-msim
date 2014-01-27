@@ -63,7 +63,7 @@ final class MSimCdmaLteServiceStateTracker extends CdmaLteServiceStateTracker {
         if (SystemProperties.getBoolean("persist.env.sys.shortplmn", false)) {
             plmn = mSS.getOperatorAlphaShort();
             if (TextUtils.isEmpty(plmn)) {
-                plmn = mSS.getOperatorAlphaShort();
+                plmn = mSS.getOperatorAlphaLong();
             }
         }
         if (!TextUtils.equals(plmn, mCurPlmn) || mUpdateSpnAnyway) {
