@@ -161,7 +161,6 @@ public class SubscriptionManager extends Handler {
 
     private boolean[] mCardInfoAvailable = new boolean[mNumPhones];
     private boolean[] mIsNewCard = new boolean[mNumPhones];
-    private boolean[] mRadioOn = new boolean[mNumPhones];
 
     private HashMap<SubscriptionId, Subscription> mActivatePending;
     private HashMap<SubscriptionId, Subscription> mDeactivatePending;
@@ -175,7 +174,7 @@ public class SubscriptionManager extends Handler {
     private int mCurrentDds;
     private int mQueuedDds;
     private int mCurrentAppId;
-    private boolean mDisableDdsInProgress;
+    private boolean mDisableDdsInProgress = false;
 
     private boolean mSetSubscriptionInProgress = false;
 
@@ -257,7 +256,6 @@ public class SubscriptionManager extends Handler {
 
             mCardInfoAvailable[i] = false;
             mIsNewCard[i] = false;
-            mRadioOn[i] = false;
         }
 
         mSubDeactivatedRegistrants = new RegistrantList[mNumPhones];
@@ -297,21 +295,15 @@ public class SubscriptionManager extends Handler {
                 ar = (AsyncResult)msg.obj;
                 subId = (Integer)ar.userObj;
                 logd("EVENT_RADIO_OFF_OR_NOT_AVAILABLE on SUB: " + subId);
-                mRadioOn[subId] = false;
-                if (!isAllRadioOn()) {
-                    mSetSubscriptionInProgress = false;
-                    mSetDdsRequired = true;
-                }
+                mSetSubscriptionInProgress = false;
+                mSetDdsRequired = true;
                 break;
 
             case EVENT_RADIO_ON:
                 ar = (AsyncResult)msg.obj;
                 subId = (Integer)ar.userObj;
                 logd("EVENT_RADIO_ON on SUB: " + subId);
-                mRadioOn[subId] = true;
-                if (isAllRadioOn()) {
-                   sendDefaultSubsInfo();
-                }
+                sendDefaultSubsInfo();
                 break;
 
             case EVENT_CARD_INFO_AVAILABLE:
@@ -406,7 +398,6 @@ public class SubscriptionManager extends Handler {
         logd("processAllDataDisconnected: subscriptionReadiness[" + sub + "] = "
                 + getCurrentSubscriptionReadiness(subId));
         if (!getCurrentSubscriptionReadiness(subId)) {
-            resetCurrentSubscription(subId);
             // Update the subscription preferences
             updateSubPreferences();
             notifySubscriptionDeactivated(sub);
@@ -485,11 +476,6 @@ public class SubscriptionManager extends Handler {
      * @param ar
      */
     private void processCleanupDataConnectionDone(Integer subId) {
-        if (!mRadioOn[subId]) {
-           logd("processCleanupDataConnectionDone: Radio Not Available on subId = " + subId);
-           return;
-        }
-
         // Cleanup data connection is done!  Start processing the
         // pending deactivate requests now.
         mDataActive = false;
@@ -503,16 +489,21 @@ public class SubscriptionManager extends Handler {
     private void processSubscriptionStatusChanged(AsyncResult ar) {
         Integer subId = (Integer)ar.userObj;
         int actStatus = ((int[])ar.result)[0];
-        logd("handleSubscriptionStatusChanged sub = " + subId
+        SubscriptionId sub = SubscriptionId.values()[subId];
+        boolean isSubReady = mCurrentSubscriptions.get(sub).subReady;
+        logd("processSubscriptionStatusChanged sub = " + subId
                 + " actStatus = " + actStatus);
 
-        if (!mRadioOn[subId]) {
-           logd("processSubscriptionStatusChanged: Radio Not Available on subId = " + subId);
-           return;
+        if ((isSubReady == true && actStatus == SUB_STATUS_ACTIVATED) ||
+                (isSubReady == false && actStatus == SUB_STATUS_DEACTIVATED)) {
+            logd("processSubscriptionStatusChanged: CurrentSubStatus and NewSubStatus are same" +
+                    "for subId = "+subId+". Ignore indication!!!");
+            return;
         }
 
         updateSubscriptionReadiness(subId, (actStatus == SUB_STATUS_ACTIVATED));
         if (actStatus == SUB_STATUS_ACTIVATED) { // Subscription Activated
+            mCardSubMgr.setSubActivated(subId, true);
             // Shall update the DDS here
             if (mSetDdsRequired) {
                 if (subId == mCurrentDds) {
@@ -530,7 +521,8 @@ public class SubscriptionManager extends Handler {
             }
             notifySubscriptionActivated(subId);
         } else if (actStatus == SUB_STATUS_DEACTIVATED) {
-            // Subscription is deactivated from below layers.
+            mCardSubMgr.setSubActivated(subId, false);
+            if (mCardInfoAvailable[subId] == false) resetCurrentSubscription(sub);
             // In case if this is DDS subscription, then wait for the all data disconnected
             // indication from the lower layers to mark the subscription as deactivated.
             if (subId == mCurrentDds) {
@@ -539,7 +531,6 @@ public class SubscriptionManager extends Handler {
                 MSimProxyManager.getInstance().registerForAllDataDisconnected(subId, this,
                         EVENT_ALL_DATA_DISCONNECTED, new Integer(subId));
             } else {
-                resetCurrentSubscription(SubscriptionId.values()[subId]);
                 updateSubPreferences();
                 notifySubscriptionDeactivated(subId);
                 triggerUpdateFromAvaialbleCards();
@@ -559,12 +550,6 @@ public class SubscriptionManager extends Handler {
         String cause = null;
         SubscriptionStatus subStatus = SubscriptionStatus.SUB_INVALID;
         Subscription currentSub = null;
-
-        if (!mRadioOn[setSubParam.subId]) {
-           logd("processSetUiccSubscriptionDone: Radio Not Available on subId = "
-                + setSubParam.subId);
-           return;
-        }
 
         if (setSubParam.appType.equals("GLOBAL") &&
                 (setSubParam.subStatus == SubscriptionStatus.SUB_ACTIVATE)) {
@@ -884,11 +869,6 @@ public class SubscriptionManager extends Handler {
      * Handles EVENT_ALL_CARDS_INFO_AVAILABLE.
      */
     private void processAllCardsInfoAvailable() {
-        if (!isAllRadioOn()) {
-           logd("processAllCardsInfoAvailable: Radio Not Available ");
-           return;
-        }
-
         int availableCards = 0;
         mAllCardsStatusAvailable = true;
 
@@ -917,10 +897,6 @@ public class SubscriptionManager extends Handler {
      * Handles EVENT_PROCESS_AVAILABLE_CARDS
      */
     private void processAvailableCards() {
-        if (!isAllRadioOn()) {
-           logd("processAvailableCards: Radio Not Available ");
-           return;
-        }
         if (mSetSubscriptionInProgress) {
            logd("processAvailableCards: set subscription in progress!!");
            return;
@@ -1026,11 +1002,6 @@ public class SubscriptionManager extends Handler {
     private void processCardInfoAvailable(AsyncResult ar) {
         Integer cardIndex = (Integer)ar.userObj;
 
-        if (!mRadioOn[cardIndex]) {
-           logd("processCardInfoAvailable: Radio Not Available on cardIndex = " + cardIndex);
-           return;
-        }
-
         mCardInfoAvailable[cardIndex] = true;
 
         logd("processCardInfoAvailable: CARD:" + cardIndex + " is available");
@@ -1083,14 +1054,6 @@ public class SubscriptionManager extends Handler {
         mContext.startActivity(setSubscriptionIntent);
     }
 
-    private boolean isAllRadioOn() {
-        boolean result = true;
-        for (boolean radioOn : mRadioOn) {
-            result = result && radioOn;
-        }
-        return result;
-    }
-
     private boolean isAllCardsInfoAvailable() {
         boolean result = true;
         for (boolean available : mCardInfoAvailable) {
@@ -1119,6 +1082,7 @@ public class SubscriptionManager extends Handler {
 
         Integer cardIndex = (Integer)ar.userObj;
         CardUnavailableReason reason = (CardUnavailableReason)ar.result;
+        SubscriptionId sub = SubscriptionId.values()[cardIndex];
 
         logd("processCardInfoNotAvailable on cardIndex = " + cardIndex
                 + " reason = " + reason);
@@ -1134,18 +1098,14 @@ public class SubscriptionManager extends Handler {
         }
 
         // Reset the current subscription and notify the subscriptions deactivated.
-        // Notify only in case of radio off and SIM Refresh reset.
         if (reason == CardUnavailableReason.REASON_RADIO_UNAVAILABLE
-                || reason == CardUnavailableReason.REASON_SIM_REFRESH_RESET) {
+                || reason == CardUnavailableReason.REASON_SIM_REFRESH_RESET
+                || (getCurrentSubscriptionReadiness(sub) == false
+                && reason == CardUnavailableReason.REASON_CARD_REMOVED)) {
             // Card has been removed from slot - cardIndex.
             // Mark the active subscription from this card as de-activated!!
-            for (int i = 0; i < mNumPhones; i++) {
-                SubscriptionId sub = SubscriptionId.values()[i];
-                if (getCurrentSubscription(sub).slotId == cardIndex) {
-                    resetCurrentSubscription(sub);
-                    notifySubscriptionDeactivated(sub.ordinal());
-                }
-            }
+            resetCurrentSubscription(sub);
+            notifySubscriptionDeactivated(sub.ordinal());
         }
 
         if (reason == CardUnavailableReason.REASON_RADIO_UNAVAILABLE) {

@@ -138,8 +138,7 @@ public class CardSubscriptionManager extends Handler {
 
 
     //***** Events
-    private static final int EVENT_RADIO_OFF_OR_NOT_AVAILABLE = 0;
-    private static final int EVENT_RADIO_ON = 1;
+    private static final int EVENT_RADIO_NOT_AVAILABLE = 1;
     private static final int EVENT_ICC_CHANGED = 2;
     private static final int EVENT_GET_ICCID_DONE = 3;
     private static final int EVENT_UPDATE_UICC_STATUS = 4;
@@ -152,7 +151,7 @@ public class CardSubscriptionManager extends Handler {
     private CommandsInterface[] mCi;
     private MSimUiccController mUiccController;
     private int mNumPhones = MSimTelephonyManager.getDefault().getPhoneCount();
-    private boolean[] mRadioOn = new boolean[mNumPhones];
+    private boolean[] mSubActivated = new boolean[mNumPhones];
 
     private int mUpdateUiccStatusContext = 0;
 
@@ -192,12 +191,11 @@ public class CardSubscriptionManager extends Handler {
         for (int i = 0; i < mCi.length; i++) {
             // Register for Subscription ready event for both the subscriptions.
             Integer slot = new Integer(i);
-            mCi[i].registerForOffOrNotAvailable(this, EVENT_RADIO_OFF_OR_NOT_AVAILABLE, slot);
-            mCi[i].registerForOn(this, EVENT_RADIO_ON, slot);
+            mCi[i].registerForNotAvailable(this, EVENT_RADIO_NOT_AVAILABLE, slot);
 
             // Register for SIM Refresh events
             mCi[i].registerForIccRefresh(this, EVENT_SIM_REFRESH, new Integer(i));
-            mRadioOn[i] = false;
+            mSubActivated[i] = false;
         }
 
         mUiccController.registerForIccChanged(this, EVENT_ICC_CHANGED, null);
@@ -221,14 +219,9 @@ public class CardSubscriptionManager extends Handler {
     @Override
     public void handleMessage(Message msg) {
         switch(msg.what) {
-            case EVENT_RADIO_OFF_OR_NOT_AVAILABLE:
-                logd("EVENT_RADIO_OFF_OR_NOT_AVAILABLE");
-                processRadioUnavailable((AsyncResult)msg.obj);
-                break;
-
-            case EVENT_RADIO_ON:
-                logd("EVENT_RADIO_ON");
-                processRadioOn((AsyncResult)msg.obj);
+            case EVENT_RADIO_NOT_AVAILABLE:
+                logd("EVENT_RADIO_NOT_AVAILABLE");
+                processRadioNotAvailable((AsyncResult)msg.obj);
                 break;
 
             case EVENT_ICC_CHANGED:
@@ -275,31 +268,22 @@ public class CardSubscriptionManager extends Handler {
         }
     }
 
-    private void processRadioUnavailable(AsyncResult ar) {
+    private void processRadioNotAvailable(AsyncResult ar) {
         Integer cardIndex = (Integer)ar.userObj;
 
-        logd("processRadioUnavailable on cardIndex = " + cardIndex);
+        logd("processRadioNotAvailable on cardIndex = " + cardIndex);
 
-        if (cardIndex >= 0 && cardIndex < mRadioOn.length) {
-            mRadioOn[cardIndex] = false;
+        if (cardIndex >= 0 && cardIndex < mNumPhones) {
+            //Radio unavailable comes in case of rild crash or Modem SSR.
+            //reset card info in case of radio Unavailable in order to send SET_UICC later.
             resetCardInfo(cardIndex);
-            // Card is not available from this slot.  Notify cards unavailable.
+            //As we are resetting cardInfo it is as good as sub is deactivated.
+            mSubActivated[cardIndex] = false;
+            //CardInfo is not valid. Inform others that card info not available.
             notifyCardInfoNotAvailable(cardIndex, CardUnavailableReason.REASON_RADIO_UNAVAILABLE);
             // Reset the flag card info available to false, so that
             // next time it notifies all cards info available.
             mAllCardsInfoAvailable = false;
-        } else {
-            logd("Invalid Index!!!");
-        }
-    }
-
-    private void processRadioOn(AsyncResult ar) {
-        Integer cardIndex = (Integer)ar.userObj;
-
-        logd("processRadioOn on cardIndex = " + cardIndex);
-
-        if (cardIndex >= 0 && cardIndex < mRadioOn.length) {
-            mRadioOn[cardIndex] = true;
         } else {
             logd("Invalid Index!!!");
         }
@@ -316,10 +300,6 @@ public class CardSubscriptionManager extends Handler {
 
         if ((ar.exception == null) && (ar.result != null)) {
             Integer cardIndex = (Integer) ar.result;
-            if (!mRadioOn[cardIndex]) {
-                logd("handleIccChanged: radio not available - EXIT");
-                return;
-            }
             UiccCard uiccCard = mUiccController.getUiccCards()[cardIndex];
             UiccCard card = mUiccCardList.get(cardIndex).getUiccCard();
 
@@ -394,6 +374,14 @@ public class CardSubscriptionManager extends Handler {
         }
     }
 
+    /** Remember Sub Activation State */
+    public void setSubActivated(int cardIndex, boolean flag) {
+        logd("setSubActivated(): cardIndex = " + cardIndex + "Activated = " + flag);
+        if (cardIndex < mCardSubData.length) {
+            mSubActivated[cardIndex] = flag;
+        }
+    }
+
     /**
      * This issues a read ICCID request if the ICCID is not yet read for the cards.
      */
@@ -450,11 +438,6 @@ public class CardSubscriptionManager extends Handler {
         }
 
         logd("handleGetIccIdDone: cardIndex = " + cardIndex);
-
-        if (!mRadioOn[cardIndex]) {
-            logd("handleGetIccIdDone: radio not available - EXIT");
-            return;
-        }
 
         String iccId = null;
 
@@ -593,8 +576,7 @@ public class CardSubscriptionManager extends Handler {
             uiccCard = cardInfo.getUiccCard();
         }
 
-        if (uiccCard == null || mRadioOn[cardIndex] == false) {
-            logd("onUpdateUiccStatus(): mRadioOn[" + cardIndex + "] = " + mRadioOn[cardIndex]);
+        if (uiccCard == null) {
             logd("onUpdateUiccStatus(): NO Card!!!!! at index : " + cardIndex);
             if (mCardSubData[cardIndex] != null) {
                 // Card is removed.
@@ -706,7 +688,7 @@ public class CardSubscriptionManager extends Handler {
 
         // Required to notify only once!!!
         // Notify if all card info is available.
-        if (isValidCards() && !mAllCardsInfoAvailable && mRadioOn[cardIndex]) {
+        if (isValidCards() && !mAllCardsInfoAvailable) {
             mAllCardsInfoAvailable = true;
             notifyAllCardsInfoAvailable();
         }
