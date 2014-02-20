@@ -18,7 +18,11 @@
 
 package com.codeaurora.telephony.msim;
 
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+
 import android.os.AsyncResult;
 import android.os.Handler;
 import android.os.Message;
@@ -30,9 +34,11 @@ import android.telephony.Rlog;
 import com.android.internal.telephony.CommandsInterface;
 import com.android.internal.telephony.MSimConstants;
 import com.android.internal.telephony.PhoneConstants;
+import com.android.internal.telephony.uicc.IccCardApplicationStatus;
 import com.android.internal.telephony.uicc.IccCardStatus;
 import com.android.internal.telephony.uicc.IccFileHandler;
 import com.android.internal.telephony.uicc.IccRecords;
+import com.android.internal.telephony.uicc.IccRefreshResponse;
 import com.android.internal.telephony.uicc.UiccCard;
 import com.android.internal.telephony.uicc.UiccCardApplication;
 import com.android.internal.telephony.uicc.UiccController;
@@ -143,22 +149,80 @@ public class MSimUiccController extends UiccController {
                     mUiccCards[index] = null;
                     mIccChangedRegistrants.notifyRegistrants(new AsyncResult(null, index, null));
                     break;
+                case EVENT_REFRESH:
+                    if (DBG) log("Sim REFRESH received");
+                    if (!mOEMHookSimRefresh) {
+                        ar = (AsyncResult)msg.obj;
+                        if (ar.exception == null) {
+                            handleRefresh((IccRefreshResponse)ar.result, index);
+                        } else {
+                            log ("Exception on refresh " + ar.exception);
+                        }
+                    }
+                    break;
                 default:
                     Rlog.e(LOG_TAG, " Unknown Event " + msg.what);
             }
         }
     }
 
+    private void handleRefresh(IccRefreshResponse refreshResponse, int index){
+        if (refreshResponse == null) {
+            log("handleRefresh received without input");
+            return;
+        }
+
+        // Let the card know right away that a refresh has occurred
+        if (mUiccCards[index] != null) {
+            mUiccCards[index].onRefresh(refreshResponse);
+        }
+        // The card status could have changed. Get the latest state
+        mCis[index].getIccCardStatus(obtainMessage(EVENT_GET_ICC_STATUS_DONE));
+    }
+
+    private final BroadcastReceiver mReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (intent.getAction().equals(ACTION_SIM_REFRESH)) {
+                IccRefreshResponse response = new IccRefreshResponse();
+
+                response.refreshResult = intent.getIntExtra("refreshResult", 0);
+                response.efId   = intent.getIntExtra("efId", 0);
+                response.aid = intent.getStringExtra("aid");
+                int slotId = intent.getIntExtra(
+                          MSimConstants.SUBSCRIPTION_KEY, MSimConstants.DEFAULT_SUBSCRIPTION);
+
+                log("refresh SIM card " + ", subscription:" + slotId + ", refresh result:"
+                    + response.refreshResult);
+
+                handleRefresh(response, slotId);
+            } else {
+                Rlog.e(LOG_TAG, "Received Intent: " + intent.toString());
+            }
+        }
+    };
+
     private MSimUiccController(Context c, CommandsInterface []ci) {
         if (DBG) log("Creating MSimUiccController");
         mContext = c;
         mCis = ci;
+        mOEMHookSimRefresh = mContext.getResources().getBoolean(
+            com.android.internal.R.bool.config_sim_refresh_for_dual_mode_card);
         for (int i = 0; i < mCis.length; i++) {
             Integer index = new Integer(i);
             mCis[i].registerForIccStatusChanged(this, EVENT_ICC_STATUS_CHANGED, index);
             // TODO remove this once modem correctly notifies the unsols
-            mCis[i].registerForOn(this, EVENT_ICC_STATUS_CHANGED, index);
+            mCis[i].registerForAvailable(this, EVENT_ICC_STATUS_CHANGED, index);
             mCis[i].registerForNotAvailable(this, EVENT_RADIO_UNAVAILABLE, index);
+            if (!mOEMHookSimRefresh) {
+                mCis[i].registerForIccRefresh(this, EVENT_REFRESH, index);
+            }
+        }
+
+        if (mOEMHookSimRefresh) {
+            IntentFilter intentFilter = new IntentFilter();
+            intentFilter.addAction(ACTION_SIM_REFRESH);
+            mContext.registerReceiver(mReceiver, intentFilter);
         }
     }
 
