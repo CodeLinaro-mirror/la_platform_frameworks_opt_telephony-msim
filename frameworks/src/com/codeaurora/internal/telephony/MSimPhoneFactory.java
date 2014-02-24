@@ -146,6 +146,14 @@ public class MSimPhoneFactory extends PhoneFactory {
                         networkModes[i] = preferredNetworkMode;
                     }
 
+                    if (sContext.getResources().getBoolean(
+                            com.android.internal.R.bool.config_global_phone_enabled) &&
+                            i == MSimConstants.SUB1) {
+                        networkModes[i] = Phone.NT_MODE_LTE_CMDA_EVDO_GSM_WCDMA;
+                        MSimTelephonyManager.putIntAtIndex( context.getContentResolver(),
+                            Settings.Global.PREFERRED_NETWORK_MODE, i, networkModes[i]);
+                    }
+
                     if (SystemProperties.getBoolean("persist.env.phone.global", false) &&
                             i == MSimConstants.SUB1) {
                         networkModes[i] = Phone.NT_MODE_LTE_CMDA_EVDO_GSM_WCDMA;
