@@ -86,6 +86,12 @@ public class MSimIccCardProxy extends IccCardProxy {
 
     @Override
     public void handleMessage(Message msg) {
+        if (mExternalState != State.READY &&
+            (msg.what == EVENT_RECORDS_LOADED || msg.what == EVENT_IMSI_READY)) {
+            //Do not process LOADED or IMSI if app is not in READY State.
+            log("App State is not READY, So ignore LOADED or IMSI event.");
+            return;
+        }
         switch (msg.what) {
             case EVENT_SUBSCRIPTION_ACTIVATED:
                 log("EVENT_SUBSCRIPTION_ACTIVATED");
@@ -98,37 +104,7 @@ public class MSimIccCardProxy extends IccCardProxy {
                 break;
 
             case EVENT_RECORDS_LOADED:
-                if (mIccRecords != null) {
-                    String operator = mIccRecords.getOperatorNumeric();
-                    int sub = mCardIndex;
-
-                    log("operator = " + operator + " SUB = " + sub);
-
-                    if (operator != null) {
-                        MSimTelephonyManager.setTelephonyProperty(
-                                PROPERTY_ICC_OPERATOR_NUMERIC, sub, operator);
-                        if (mCurrentAppType == UiccController.APP_FAM_3GPP) {
-                            MSimTelephonyManager.setTelephonyProperty(
-                                    PROPERTY_APN_SIM_OPERATOR_NUMERIC, sub, operator);
-                        }
-                        String countryCode = operator.substring(0,3);
-                        if (countryCode != null) {
-                            MSimTelephonyManager.setTelephonyProperty(
-                                    PROPERTY_ICC_OPERATOR_ISO_COUNTRY, sub,
-                                    MccTable.countryCodeForMcc(Integer.parseInt(countryCode)));
-                        } else {
-                            loge("EVENT_RECORDS_LOADED Country code is null");
-                        }
-
-                        // Update MCC MNC device configuration information only for default sub.
-                        if (sub == TelephonyManager.getDefaultSubscription()) {
-                            log("Update mccmnc config for default subscription.");
-                            MccTable.updateMccMncConfiguration(mContext, operator);
-                        }
-                    } else {
-                        loge("EVENT_RECORDS_LOADED Operator name is null");
-                    }
-                }
+                updateproperty();
                 broadcastIccStateChangedIntent(IccCardConstants.INTENT_VALUE_ICC_LOADED, null);
                 break;
 
@@ -188,11 +164,45 @@ public class MSimIccCardProxy extends IccCardProxy {
                 mUiccCard = newCard;
                 mUiccApplication = newApp;
                 mIccRecords = newRecords;
+                updateproperty();
                 registerUiccCardEvents();
                 updateActiveRecord();
             }
 
             updateExternalState();
+        }
+    }
+
+    protected void updateproperty(){
+        if (mIccRecords == null) {
+            log("EVENT_RECORDS_LOADED null mIccRecords");
+        } else {
+            String operator = mIccRecords.getOperatorNumeric();
+            int sub = mCardIndex;
+            log("operator = " + operator + " SUB = " + sub);
+
+            if (operator != null && mIccRecords.getRecordsLoaded()) {
+                MSimTelephonyManager.setTelephonyProperty(
+                        PROPERTY_ICC_OPERATOR_NUMERIC, sub, operator);
+                MSimTelephonyManager.setTelephonyProperty(
+                        PROPERTY_APN_SIM_OPERATOR_NUMERIC, sub, operator);
+                String countryCode = operator.substring(0,3);
+                if (countryCode != null) {
+                    MSimTelephonyManager.setTelephonyProperty(PROPERTY_ICC_OPERATOR_ISO_COUNTRY,
+                            sub, MccTable.countryCodeForMcc(Integer.parseInt(countryCode)));
+                } else {
+                    loge("EVENT_RECORDS_LOADED Country code is null");
+                }
+
+                // Update MCC MNC device configuration information only for default sub.
+                if (sub == TelephonyManager.getDefaultSubscription()) {
+                    log("Update mccmnc config for default subscription.");
+                    MccTable.updateMccMncConfiguration(mContext, operator);
+                }
+            } else {
+                loge("EVENT_RECORDS_LOADED Operator name = " + operator + ", loaded = "
+                        + mIccRecords.getRecordsLoaded());
+            }
         }
     }
 
