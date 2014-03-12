@@ -48,6 +48,7 @@ import com.android.internal.telephony.uicc.UiccController;
 import static com.android.internal.telephony.TelephonyProperties.PROPERTY_ICC_OPERATOR_ALPHA;
 import static com.android.internal.telephony.TelephonyProperties.PROPERTY_ICC_OPERATOR_NUMERIC;
 import static com.android.internal.telephony.TelephonyProperties.PROPERTY_APN_SIM_OPERATOR_NUMERIC;
+import static com.android.internal.telephony.TelephonyProperties.PROPERTY_APN_RUIM_OPERATOR_NUMERIC;
 import static com.android.internal.telephony.TelephonyProperties.PROPERTY_ICC_OPERATOR_ISO_COUNTRY;
 import static com.android.internal.telephony.TelephonyProperties.PROPERTY_SIM_STATE;
 
@@ -116,6 +117,9 @@ public class MSimIccCardProxy extends IccCardProxy {
                         if (mCurrentAppType == UiccController.APP_FAM_3GPP) {
                             MSimTelephonyManager.setTelephonyProperty(
                                     PROPERTY_APN_SIM_OPERATOR_NUMERIC, sub, operator);
+                        } else if (mCurrentAppType == UiccController.APP_FAM_3GPP2) {
+                            MSimTelephonyManager.setTelephonyProperty(
+                                    PROPERTY_APN_RUIM_OPERATOR_NUMERIC, sub, operator);
                         }
                         String countryCode = operator.substring(0,3);
                         if (countryCode != null) {
@@ -212,7 +216,10 @@ public class MSimIccCardProxy extends IccCardProxy {
                     PROPERTY_ICC_OPERATOR_ISO_COUNTRY, mCardIndex, "");
             MSimTelephonyManager.setTelephonyProperty(
                     PROPERTY_ICC_OPERATOR_ALPHA, mCardIndex, "");
-         }
+        } else if (mCurrentAppType == UiccController.APP_FAM_3GPP2) {
+            MSimTelephonyManager.setTelephonyProperty(
+                    PROPERTY_APN_RUIM_OPERATOR_NUMERIC, mCardIndex, "");
+        }
     }
 
     private void updateStateProperty() {
