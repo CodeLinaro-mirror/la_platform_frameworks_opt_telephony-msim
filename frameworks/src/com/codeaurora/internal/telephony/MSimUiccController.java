@@ -43,6 +43,9 @@ import com.android.internal.telephony.uicc.UiccCard;
 import com.android.internal.telephony.uicc.UiccCardApplication;
 import com.android.internal.telephony.uicc.UiccController;
 
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+
 /**
  * MSimUiccController holds two UiccCards.
  */
@@ -160,6 +163,18 @@ public class MSimUiccController extends UiccController {
                         }
                     }
                     break;
+                case EVENT_REFRESH_OEM:
+                    if (DBG) log("Sim REFRESH EOM received");
+                    if (mOEMHookSimRefresh) {
+                        ar = (AsyncResult)msg.obj;
+                        if (ar.exception == null) {
+                            ByteBuffer payload = ByteBuffer.wrap((byte[])ar.result);
+                            handleRefresh(parseOemSimRefresh(payload), index);
+                        } else {
+                            log ("Exception on refresh " + ar.exception);
+                        }
+                    }
+                    break;
                 default:
                     Rlog.e(LOG_TAG, " Unknown Event " + msg.what);
             }
@@ -180,28 +195,6 @@ public class MSimUiccController extends UiccController {
         mCis[index].getIccCardStatus(obtainMessage(EVENT_GET_ICC_STATUS_DONE));
     }
 
-    private final BroadcastReceiver mReceiver = new BroadcastReceiver() {
-        @Override
-        public void onReceive(Context context, Intent intent) {
-            if (intent.getAction().equals(ACTION_SIM_REFRESH)) {
-                IccRefreshResponse response = new IccRefreshResponse();
-
-                response.refreshResult = intent.getIntExtra("refreshResult", 0);
-                response.efId   = intent.getIntExtra("efId", 0);
-                response.aid = intent.getStringExtra("aid");
-                int slotId = intent.getIntExtra(
-                          MSimConstants.SUBSCRIPTION_KEY, MSimConstants.DEFAULT_SUBSCRIPTION);
-
-                log("refresh SIM card " + ", subscription:" + slotId + ", refresh result:"
-                    + response.refreshResult);
-
-                handleRefresh(response, slotId);
-            } else {
-                Rlog.e(LOG_TAG, "Received Intent: " + intent.toString());
-            }
-        }
-    };
-
     private MSimUiccController(Context c, CommandsInterface []ci) {
         if (DBG) log("Creating MSimUiccController");
         mContext = c;
@@ -214,16 +207,13 @@ public class MSimUiccController extends UiccController {
             // TODO remove this once modem correctly notifies the unsols
             mCis[i].registerForAvailable(this, EVENT_ICC_STATUS_CHANGED, index);
             mCis[i].registerForNotAvailable(this, EVENT_RADIO_UNAVAILABLE, index);
-            if (!mOEMHookSimRefresh) {
+            if (mOEMHookSimRefresh) {
+                mCis[i].registerForSimRefreshEvent(this, EVENT_REFRESH_OEM, index);
+            } else {
                 mCis[i].registerForIccRefresh(this, EVENT_REFRESH, index);
             }
         }
 
-        if (mOEMHookSimRefresh) {
-            IntentFilter intentFilter = new IntentFilter();
-            intentFilter.addAction(ACTION_SIM_REFRESH);
-            mContext.registerReceiver(mReceiver, intentFilter);
-        }
     }
 
 
