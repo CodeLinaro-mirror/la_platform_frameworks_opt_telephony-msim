@@ -1582,6 +1582,10 @@ public class SubscriptionManager extends Handler {
         Registrant r = new Registrant (h, what, obj);
         synchronized (mSubDeactivatedRegistrants[subId]) {
             mSubDeactivatedRegistrants[subId].add(r);
+
+            if (getCurrentSubscription(subId).subStatus == SubscriptionStatus.SUB_DEACTIVATED) {
+                r.notifyRegistrant();
+            }
         }
     }
 
@@ -1615,6 +1619,10 @@ public class SubscriptionManager extends Handler {
         Registrant r = new Registrant (h, what, obj);
         synchronized (mSubActivatedRegistrants[subId]) {
             mSubActivatedRegistrants[subId].add(r);
+
+            if (getCurrentSubscription(subId).subStatus == SubscriptionStatus.SUB_ACTIVATED) {
+                r.notifyRegistrant();
+            }
         }
     }
 
