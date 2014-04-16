@@ -239,7 +239,7 @@ public class MSimIccCardProxy extends IccCardProxy {
                 // Update MCC MNC device configuration information only for default sub.
                 if (sub == TelephonyManager.getDefaultSubscription()) {
                     log("setIccOperatorNumeric:update mccmnc config for default subscription.");
-                    MccTable.updateMccMncConfiguration(mContext, operator);
+                    MccTable.updateMccMncConfiguration(mContext, operator, false);
                 }
             } else {
                 loge("setIccOperatorNumeric: Operator numeric is null");
