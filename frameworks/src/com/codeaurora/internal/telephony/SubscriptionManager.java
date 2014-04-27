@@ -51,6 +51,7 @@ import android.os.Handler;
 import android.os.Message;
 import android.os.Registrant;
 import android.os.RegistrantList;
+import android.os.SystemProperties;
 import android.provider.Settings;
 import android.provider.Settings.SettingNotFoundException;
 import android.telephony.MSimTelephonyManager;
@@ -212,6 +213,11 @@ public class SubscriptionManager extends Handler {
                 }
             }
         };
+
+    // If persist.radio.apm_sim_not_pwdn = 1, sim will NOT be powered down during APM ON.
+    private static final String APM_SIM_NOT_PWDN_PROPERTY = "persist.radio.apm_sim_not_pwdn";
+    private static final boolean APM_SIM_NOT_PWDN = (SystemProperties.getInt(
+            APM_SIM_NOT_PWDN_PROPERTY, 0) == 1);
 
     /**
      * Get singleton instance of SubscriptionManager.
@@ -916,11 +922,24 @@ public class SubscriptionManager extends Handler {
     }
 
     /**
+     * Checks if phone is shutting down or if card is powered down due to APM on.
+     */
+    private boolean isShutdownOrApmSimPwrDown() {
+        boolean isApmSimPwdn = !APM_SIM_NOT_PWDN &&
+                (Settings.Global.getInt(mContext.getContentResolver(),
+                Settings.Global.AIRPLANE_MODE_ON, 0) == 1);
+        logd("isShutdownOrApmSimPwrDown: mIsShutDownInProgress = " + mIsShutDownInProgress
+                + " isApmSimPwdn = " + isApmSimPwdn);
+        return (mIsShutDownInProgress || isApmSimPwdn);
+    }
+
+    /**
      * Updates the subscriptions preferences based on the number of active subscriptions.
      */
     private void updateSubPreferences() {
-        if (mIsShutDownInProgress) {
-            logd("updateSubPreferences: Shutdown in progress. Do not update sub prefernces");
+        if (isShutdownOrApmSimPwrDown()) {
+            logd("updateSubPreferences: Shutdown in progress or APM sim power down."
+                    + "Do not update sub preferences.");
             return;
         }
 
@@ -1212,7 +1231,7 @@ public class SubscriptionManager extends Handler {
         for (boolean available : mCardInfoAvailable) {
             result = result && available;
         }
-        return result || mAllCardsStatusAvailable;
+        return result;
     }
     private boolean isNewCardAvailable() {
         boolean result = false;
