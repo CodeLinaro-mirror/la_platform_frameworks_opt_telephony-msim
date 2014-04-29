@@ -223,6 +223,16 @@ public class MSimDefaultIccSmsInterfaceManager extends ISms.Stub {
         return null;
     }
 
+    public int getSmsCapacityOnIcc(String callingPkg) {
+        MSimIccSmsInterfaceManager iccSmsIntMgr = getIccSmsInterfaceManager();
+        if (iccSmsIntMgr != null ) {
+            return iccSmsIntMgr.getSmsCapacityOnIcc(callingPkg);
+        } else {
+            Rlog.e(LOG_TAG, "getSmsCapacityOnIcc iccSmsIntMgr is null");
+        }
+        return -1;
+    }
+
     /**
      * get sms interface manager object from user preferred sms subscription
      * related phone proxy object.
