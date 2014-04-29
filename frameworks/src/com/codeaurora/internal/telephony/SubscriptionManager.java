@@ -51,6 +51,7 @@ import android.os.Handler;
 import android.os.Message;
 import android.os.Registrant;
 import android.os.RegistrantList;
+import android.os.SystemProperties;
 import android.provider.Settings;
 import android.provider.Settings.SettingNotFoundException;
 import android.telephony.MSimTelephonyManager;
@@ -213,6 +214,11 @@ public class SubscriptionManager extends Handler {
             }
         };
 
+    // If persist.radio.apm_sim_not_pwdn = 1, sim will NOT be powered down during APM ON.
+    private static final String APM_SIM_NOT_PWDN_PROPERTY = "persist.radio.apm_sim_not_pwdn";
+    private static final boolean APM_SIM_NOT_PWDN = (SystemProperties.getInt(
+            APM_SIM_NOT_PWDN_PROPERTY, 0) == 1);
+
     /**
      * Get singleton instance of SubscriptionManager.
      * @param context
@@ -255,7 +261,7 @@ public class SubscriptionManager extends Handler {
 
         mCardSubMgr = CardSubscriptionManager.getInstance(context, uiccController, ci);
         for (int i=0; i < mNumPhones; i++) {
-	            mCardSubMgr.registerForCardInfoAvailable(i, this,
+            mCardSubMgr.registerForCardInfoAvailable(i, this,
                     EVENT_CARD_INFO_AVAILABLE, new Integer(i));
             mCardSubMgr.registerForCardInfoUnavailable(i, this,
                     EVENT_CARD_INFO_NOT_AVAILABLE, new Integer(i));
@@ -290,9 +296,18 @@ public class SubscriptionManager extends Handler {
         }
 
         //mMSimProxyManager = MSimProxyManager.getInstance();
-        // Get the current active dds
+        // Get the current active dds and default dds settings.
         mCurrentDds =  MSimPhoneFactory.getDataSubscription();
-        logd("In MSimProxyManager constructor current active dds is:" + mCurrentDds);
+        int defaultDds =  MSimPhoneFactory.getDefaultDataSubscription();
+        logd("In MSimProxyManager constructor current active dds is:" + mCurrentDds
+                +  " default Dds = " + defaultDds);
+        if (mCurrentDds != defaultDds) {
+            /* There was a temporary dds switch and phone power cycled or phone process
+               restarted before the dds was switched back to original setting.
+               Switch back to default dds. */
+            MSimPhoneFactory.setDataSubscription(defaultDds);
+            mCurrentDds = defaultDds;
+        }
 
         mCurrentSubscriptions = new HashMap<SubscriptionId, PhoneSubscriptionInfo>();
         for (int i = 0; i < mNumPhones; i++) {
@@ -455,8 +470,18 @@ public class SubscriptionManager extends Handler {
             return;
         }
 
-        Integer sub = (Integer)ar.userObj;
-        logd("processAllDataDisconnected: sub = " + sub);
+        Integer sub = null;
+        boolean isTempSwitch = false;
+        if (ar.userObj != null) {
+            int[] ddsData = (int[])(ar.userObj);
+            sub = ddsData[0];
+            isTempSwitch = (ddsData[1] == 1);
+        } else {
+            loge("processAllDataDisconnected: ar.userObj corrupt");
+            return;
+        }
+
+        logd("processAllDataDisconnected: sub = " + sub + " , isTempSwitch = " + isTempSwitch);
         MSimProxyManager.getInstance().unregisterForAllDataDisconnected(sub, this);
 
         /*
@@ -464,7 +489,7 @@ public class SubscriptionManager extends Handler {
          * subscription.
          */
         if (mDisableDdsInProgress) {
-            processDisableDataConnectionDone(ar);
+            updateDataSubscription(isTempSwitch);
             return;
         }
 
@@ -485,9 +510,20 @@ public class SubscriptionManager extends Handler {
      */
     private void processSetDataSubscriptionDone(AsyncResult ar) {
         if (ar.exception == null) {
-            logd("Register for the all data disconnect");
+            boolean isTempSwitch = false;
+            if (ar.userObj != null) {
+                int[] ddsData = (int[])(ar.userObj);
+                isTempSwitch = (ddsData[1] == 1);
+            } else {
+                loge("processSetDataSubscriptionDone: ar.userObj corrupt");
+                return;
+            }
+            logd("Register for the all data disconnect, isTempSwitch = " + isTempSwitch);
+            int[] ddsData = new int[2];
+            ddsData[0] = mCurrentDds;
+            ddsData[1] = (isTempSwitch? 1: 0);
             MSimProxyManager.getInstance().registerForAllDataDisconnected(mCurrentDds, this,
-                    EVENT_ALL_DATA_DISCONNECTED, new Integer(mCurrentDds));
+                    EVENT_ALL_DATA_DISCONNECTED, ddsData);
             mDdsSwitchRegistrants.notifyRegistrants();
         } else {
             Rlog.d(LOG_TAG, "setDataSubscriptionSource Failed : ");
@@ -506,32 +542,33 @@ public class SubscriptionManager extends Handler {
         }
     }
 
-    private void processDisableDataConnectionDone(AsyncResult ar) {
-        //if SUCCESS
-        if (ar != null) {
-            // Mark this as the current dds
-            MSimPhoneFactory.setDataSubscription(mQueuedDds);
+    private void updateDataSubscription(boolean isTemporarySwitch) {
+        logd("updateDefaultDataSubscription: isTempSwitch = " + isTemporarySwitch);
+        // Mark this as the current dds
+        MSimPhoneFactory.setDataSubscription(mQueuedDds);
 
-            if (mCurrentDds != mQueuedDds) {
-                // The current DDS is changed.  Call update to unregister for all the
-                // events in DCT to avoid unnecessary processings in the non-DDS.
-                MSimProxyManager.getInstance().updateDataConnectionTracker(mCurrentDds);
-            }
-
-            mCurrentDds = mQueuedDds;
-
-            // Update the DCT corresponds to the new DDS.
-            MSimProxyManager.getInstance().updateDataConnectionTracker(mCurrentDds);
-
-            // Enable the data connectivity on new dds.
-            logd("setDataSubscriptionSource is Successful"
-                    + "  Enable Data Connectivity on Subscription " + mCurrentDds);
-            MSimProxyManager.getInstance().enableDataConnectivity(mCurrentDds);
-            mDataActive = true;
-        } else {
-            //This should not occur as it is a self posted message
-            Rlog.d(LOG_TAG, "Disabling Data Subscription Failed");
+        /* Save the user preferred data subscription in DB if it is not a temporary
+           DDS switch.*/
+        if (!isTemporarySwitch) {
+            MSimPhoneFactory.setDefaultDataSubscription(mQueuedDds);
         }
+
+        if (mCurrentDds != mQueuedDds) {
+            // The current DDS is changed.  Call update to unregister for all the
+            // events in DCT to avoid unnecessary processings in the non-DDS.
+            MSimProxyManager.getInstance().updateDataConnectionTracker(mCurrentDds);
+        }
+
+        mCurrentDds = mQueuedDds;
+
+        // Update the DCT corresponds to the new DDS.
+        MSimProxyManager.getInstance().updateDataConnectionTracker(mCurrentDds);
+
+        // Enable the data connectivity on new dds.
+        logd("setDataSubscriptionSource is Successful"
+                + "  Enable Data Connectivity on Subscription " + mCurrentDds);
+        MSimProxyManager.getInstance().enableDataConnectivity(mCurrentDds);
+        mDataActive = true;
 
         // Reset the flag.
         mDisableDdsInProgress = false;
@@ -586,8 +623,11 @@ public class SubscriptionManager extends Handler {
                     // update the system property and enable the data connectivity.
                     mQueuedDds = mCurrentDds;
                     mDisableDdsInProgress = true;
+                    int[] ddsData = new int[2];
+                    ddsData[0] = mCurrentDds;
+                    ddsData[1] = 0; // Not a temporary switch
                     Message msgSetDdsDone = Message.obtain(this, EVENT_SET_DATA_SUBSCRIPTION_DONE,
-                            new Integer(mCurrentDds));
+                            ddsData);
                     // Set Data Subscription preference at RIL
                     mCi[mCurrentDds].setDataSubscription(msgSetDdsDone);
                     mSetDdsRequired = false;
@@ -602,8 +642,11 @@ public class SubscriptionManager extends Handler {
             if (subId == mCurrentDds) {
                 logd("Register for the all data disconnect");
                 mDdsSwitchRegistrants.notifyRegistrants();
+                int[] ddsData = new int[2];
+                ddsData[0] = subId;
+                ddsData[1] = 0; // Not a temporary switch
                 MSimProxyManager.getInstance().registerForAllDataDisconnected(subId, this,
-                        EVENT_ALL_DATA_DISCONNECTED, new Integer(subId));
+                        EVENT_ALL_DATA_DISCONNECTED, ddsData);
             } else {
                 updateSubPreferences();
                 notifySubscriptionDeactivated(subId);
@@ -627,26 +670,34 @@ public class SubscriptionManager extends Handler {
 
         if (setSubParam.appType.equals("GLOBAL") &&
                 (setSubParam.subStatus == SubscriptionStatus.SUB_ACTIVATE)) {
-            if ((mCardSubMgr.is3gppApp(setSubParam.subId, setSubParam.app3gppId)) &&
-                   setSubParam.app3gppAppStatus == SUB_NOT_CHANGED) {
-                if (ar.exception == null) {
-                    mCurrentAppId = setSubParam.app3gppId;
-                    setSubParam.app3gppAppStatus = SUB_ACTIVATE_SUCCESS;
-                } else {
-                    setSubParam.app3gppAppStatus = SUB_ACTIVATE_FAILED;
+            if (mCardSubMgr.is3gppApp(setSubParam.subId, setSubParam.app3gppId)) {
+                if (setSubParam.app3gppAppStatus == SUB_NOT_CHANGED) {
+                    if (ar.exception == null) {
+                        mCurrentAppId = setSubParam.app3gppId;
+                        setSubParam.app3gppAppStatus = SUB_ACTIVATE_SUCCESS;
+                    } else {
+                        setSubParam.app3gppAppStatus = SUB_ACTIVATE_FAILED;
+                    }
                 }
+            } else {
+                //cardInfo, uiccCard, or uiccCardApplication null, just set to failed
+                setSubParam.app3gppAppStatus = SUB_ACTIVATE_FAILED;
             }
-            if ((mCardSubMgr.is3gpp2App(setSubParam.subId, setSubParam.app3gpp2Id)) &&
-                     setSubParam.app3gpp2AppStatus == SUB_NOT_CHANGED) {
-                if (ar.exception == null) {
-                    mCurrentAppId = setSubParam.app3gpp2Id;
-                    setSubParam.app3gpp2AppStatus = SUB_ACTIVATE_SUCCESS;
-                } else {
-                    setSubParam.app3gpp2AppStatus = SUB_ACTIVATE_FAILED;
+            if (mCardSubMgr.is3gpp2App(setSubParam.subId, setSubParam.app3gpp2Id)) {
+                if (setSubParam.app3gpp2AppStatus == SUB_NOT_CHANGED) {
+                    if (ar.exception == null) {
+                        mCurrentAppId = setSubParam.app3gpp2Id;
+                        setSubParam.app3gpp2AppStatus = SUB_ACTIVATE_SUCCESS;
+                    } else {
+                        setSubParam.app3gpp2AppStatus = SUB_ACTIVATE_FAILED;
+                    }
                 }
+            } else {
+                setSubParam.app3gpp2AppStatus = SUB_ACTIVATE_FAILED;
             }
             if (setSubParam.app3gppAppStatus == SUB_NOT_CHANGED ||
                   setSubParam.app3gpp2AppStatus == SUB_NOT_CHANGED) {
+                logd("ACTIVATE: 3gpp/3gpp2 App status: " + SUB_NOT_CHANGED);
                 return;
             }
             if (setSubParam.app3gppAppStatus == SUB_ACTIVATE_SUCCESS
@@ -669,26 +720,33 @@ public class SubscriptionManager extends Handler {
             mActivatePending.put(SubscriptionId.values()[setSubParam.subId], null);
         } else if (setSubParam.appType.equals("GLOBAL") &&
                 (setSubParam.subStatus == SubscriptionStatus.SUB_DEACTIVATE)) {
-            if ((mCardSubMgr.is3gppApp(setSubParam.subId, setSubParam.app3gppId)) &&
-                   setSubParam.app3gppAppStatus == SUB_NOT_CHANGED) {
-                if (ar.exception == null) {
-                    mCurrentAppId = setSubParam.app3gppId;
-                    setSubParam.app3gppAppStatus = SUB_DEACTIVATE_SUCCESS;
-                } else {
-                    setSubParam.app3gppAppStatus = SUB_DEACTIVATE_FAILED;
+            if (mCardSubMgr.is3gppApp(setSubParam.subId, setSubParam.app3gppId)) {
+                if (setSubParam.app3gppAppStatus == SUB_NOT_CHANGED) {
+                    if (ar.exception == null) {
+                        mCurrentAppId = setSubParam.app3gppId;
+                        setSubParam.app3gppAppStatus = SUB_DEACTIVATE_SUCCESS;
+                    } else {
+                        setSubParam.app3gppAppStatus = SUB_DEACTIVATE_FAILED;
+                    }
                 }
+            } else {
+                setSubParam.app3gppAppStatus = SUB_DEACTIVATE_FAILED;
             }
-            if ((mCardSubMgr.is3gpp2App(setSubParam.subId, setSubParam.app3gpp2Id)) &&
-                     setSubParam.app3gpp2AppStatus == SUB_NOT_CHANGED) {
-                if (ar.exception == null) {
-                    mCurrentAppId = setSubParam.app3gpp2Id;
-                    setSubParam.app3gpp2AppStatus = SUB_DEACTIVATE_SUCCESS;
-                } else {
-                    setSubParam.app3gpp2AppStatus = SUB_DEACTIVATE_FAILED;
+            if (mCardSubMgr.is3gpp2App(setSubParam.subId, setSubParam.app3gpp2Id)) {
+                if (setSubParam.app3gpp2AppStatus == SUB_NOT_CHANGED) {
+                    if (ar.exception == null) {
+                        mCurrentAppId = setSubParam.app3gpp2Id;
+                        setSubParam.app3gpp2AppStatus = SUB_DEACTIVATE_SUCCESS;
+                    } else {
+                        setSubParam.app3gpp2AppStatus = SUB_DEACTIVATE_FAILED;
+                    }
                 }
+            } else {
+                setSubParam.app3gpp2AppStatus = SUB_DEACTIVATE_FAILED;
             }
             if (setSubParam.app3gppAppStatus == SUB_NOT_CHANGED ||
                   setSubParam.app3gpp2AppStatus == SUB_NOT_CHANGED) {
+                logd("DEACTIVATE: 3gpp/3gpp2 App status: " + SUB_NOT_CHANGED);
                 return;
             }
             if (setSubParam.app3gppAppStatus == SUB_DEACTIVATE_SUCCESS
@@ -864,11 +922,24 @@ public class SubscriptionManager extends Handler {
     }
 
     /**
+     * Checks if phone is shutting down or if card is powered down due to APM on.
+     */
+    private boolean isShutdownOrApmSimPwrDown() {
+        boolean isApmSimPwdn = !APM_SIM_NOT_PWDN &&
+                (Settings.Global.getInt(mContext.getContentResolver(),
+                Settings.Global.AIRPLANE_MODE_ON, 0) == 1);
+        logd("isShutdownOrApmSimPwrDown: mIsShutDownInProgress = " + mIsShutDownInProgress
+                + " isApmSimPwdn = " + isApmSimPwdn);
+        return (mIsShutDownInProgress || isApmSimPwdn);
+    }
+
+    /**
      * Updates the subscriptions preferences based on the number of active subscriptions.
      */
     private void updateSubPreferences() {
-        if (mIsShutDownInProgress) {
-            logd("updateSubPreferences: Shutdown in progress. Do not update sub prefernces");
+        if (isShutdownOrApmSimPwrDown()) {
+            logd("updateSubPreferences: Shutdown in progress or APM sim power down."
+                    + "Do not update sub preferences.");
             return;
         }
 
@@ -938,8 +1009,11 @@ public class SubscriptionManager extends Handler {
                 subId = SubscriptionId.values()[subscription];
                 if (getCurrentSubscriptionReadiness(subId)) {
                     mQueuedDds = subscription;
+                    int[] ddsData = new int[2];
+                    ddsData[0] = subscription;
+                    ddsData[1] = 0; // Not a temporary switch
                     Message callback = Message.obtain(this, EVENT_SET_DATA_SUBSCRIPTION_DONE,
-                            Integer.toString(subscription));
+                            ddsData);
                     mDisableDdsInProgress = true;
                     logd("update setDataSubscription to " + subscription);
                     mCi[subscription].setDataSubscription(callback);
@@ -1157,7 +1231,7 @@ public class SubscriptionManager extends Handler {
         for (boolean available : mCardInfoAvailable) {
             result = result && available;
         }
-        return result || mAllCardsStatusAvailable;
+        return result;
     }
     private boolean isNewCardAvailable() {
         boolean result = false;
@@ -1328,30 +1402,68 @@ public class SubscriptionManager extends Handler {
     private boolean validateDeactivationRequest(Subscription sub) {
         // Check the parameters here!
         // subStatus, subId, slotId, appIndex
-        if (sub.subStatus == Subscription.SubscriptionStatus.SUB_DEACTIVATE
+        if (sub.appType.equals("GLOBAL")) {
+            if (sub.slotId >= 0 && sub.slotId < NUM_SUBSCRIPTIONS) {
+                int globalAppsIndex[] = mCardSubMgr.getGlobalAppsIndex(sub.slotId);
+                if (sub.subStatus == Subscription.SubscriptionStatus.SUB_DEACTIVATE
+                        && (sub.subId >= 0 && sub.subId < NUM_SUBSCRIPTIONS)
+                        && (mCardSubMgr.getCardSubscriptions(sub.slotId) != null)
+                        && (globalAppsIndex[0] >= 0
+                            && globalAppsIndex[0] <
+                            mCardSubMgr.getCardSubscriptions(sub.slotId).getLength())
+                        && (globalAppsIndex[1] >= 0
+                            && globalAppsIndex[1] <
+                            mCardSubMgr.getCardSubscriptions(sub.slotId).getLength())) {
+                    return true;
+                }
+            }
+        } else {
+            if (sub.subStatus == Subscription.SubscriptionStatus.SUB_DEACTIVATE
                 && (sub.subId >= 0 && sub.subId < NUM_SUBSCRIPTIONS)
                 && (sub.slotId >= 0 && sub.slotId < NUM_SUBSCRIPTIONS)
                 && (sub.getAppIndex() >= 0
                         && (mCardSubMgr.getCardSubscriptions(sub.slotId) != null)
                         && sub.getAppIndex() <
                         mCardSubMgr.getCardSubscriptions(sub.slotId).getLength())) {
-            return true;
+                return true;
+            }
         }
+        logd("subId:" + sub.subId + " slotId: " + sub.slotId +
+                    " validate DeactivationRequest false.");
         return false;
     }
 
     private boolean validateActivationRequest(Subscription sub) {
         // Check the parameters here!
         // subStatus, subId, slotId, appIndex
-        if (sub.subStatus == Subscription.SubscriptionStatus.SUB_ACTIVATE
-                && (sub.subId >= 0 && sub.subId < NUM_SUBSCRIPTIONS)
-                && (sub.slotId >= 0 && sub.slotId < NUM_SUBSCRIPTIONS)
-                && (sub.getAppIndex() >= 0
+        if (sub.appType.equals("GLOBAL")) {
+            if (sub.slotId >= 0 && sub.slotId < NUM_SUBSCRIPTIONS) {
+                int globalAppsIndex[] = mCardSubMgr.getGlobalAppsIndex(sub.slotId);
+                if (sub.subStatus == Subscription.SubscriptionStatus.SUB_ACTIVATE
+                        && (sub.subId >= 0 && sub.subId < NUM_SUBSCRIPTIONS)
                         && (mCardSubMgr.getCardSubscriptions(sub.slotId) != null)
-                        && sub.getAppIndex() <
-                        mCardSubMgr.getCardSubscriptions(sub.slotId).getLength())) {
-            return true;
+                        && (globalAppsIndex[0] >= 0
+                            && globalAppsIndex[0] <
+                            mCardSubMgr.getCardSubscriptions(sub.slotId).getLength())
+                        && (globalAppsIndex[1] >= 0
+                            && globalAppsIndex[1] <
+                            mCardSubMgr.getCardSubscriptions(sub.slotId).getLength())) {
+                    return true;
+                }
+            }
+        } else {
+            if (sub.subStatus == Subscription.SubscriptionStatus.SUB_ACTIVATE
+                    && (sub.subId >= 0 && sub.subId < NUM_SUBSCRIPTIONS)
+                    && (sub.slotId >= 0 && sub.slotId < NUM_SUBSCRIPTIONS)
+                    && (sub.getAppIndex() >= 0
+                            && (mCardSubMgr.getCardSubscriptions(sub.slotId) != null)
+                            && sub.getAppIndex() <
+                            mCardSubMgr.getCardSubscriptions(sub.slotId).getLength())) {
+                return true;
+            }
         }
+        logd("subId:" + sub.subId + " slotId: " + sub.slotId +
+                    " validate ActivationRequest false.");
         return false;
     }
 
@@ -1568,6 +1680,18 @@ public class SubscriptionManager extends Handler {
      * @param onCompleteMsg
      */
     public void setDataSubscription(int subscription, Message onCompleteMsg) {
+        setDataSubscription(subscription, false, onCompleteMsg);
+    }
+
+    /**
+     * Sets the designated data subscription source(DDS).
+     * @param subscription
+     * @param isTemporarySwitch - Decides if this is a temporary dds switch.
+     *        eg: DDS switch for MMS transaction on non-DDS sub.
+     * @param onCompleteMsg
+     */
+    public void setDataSubscription(int subscription, boolean isTemporarySwitch,
+            Message onCompleteMsg) {
         boolean result = false;
         RuntimeException exception;
 
@@ -1586,11 +1710,12 @@ public class SubscriptionManager extends Handler {
                 mSetDdsCompleteMsg = onCompleteMsg;
                 mQueuedDds = subscription;
                 mDisableDdsInProgress = true;
-
+                int[] ddsData = new int[2];
+                ddsData[0] = mQueuedDds;
+                ddsData[1] = (isTemporarySwitch? 1: 0);
                 // Set the DDS in cmd interface
                 Message msgSetDataSub = Message.obtain(this,
-                        EVENT_SET_DATA_SUBSCRIPTION_DONE,
-                        new Integer(mQueuedDds));
+                        EVENT_SET_DATA_SUBSCRIPTION_DONE, ddsData);
                 Rlog.d(LOG_TAG, "Set DDS to " + mQueuedDds
                         + " Calling cmd interface setDataSubscription");
                 mCi[mQueuedDds].setDataSubscription(msgSetDataSub);
