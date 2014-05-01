@@ -51,6 +51,7 @@ import android.os.Handler;
 import android.os.Message;
 import android.os.Registrant;
 import android.os.RegistrantList;
+import android.os.SystemProperties;
 import android.provider.Settings;
 import android.provider.Settings.SettingNotFoundException;
 import android.telephony.MSimTelephonyManager;
@@ -212,6 +213,11 @@ public class SubscriptionManager extends Handler {
                 }
             }
         };
+
+    // If persist.radio.apm_sim_not_pwdn = 1, sim will NOT be powered down during APM ON.
+    private static final String APM_SIM_NOT_PWDN_PROPERTY = "persist.radio.apm_sim_not_pwdn";
+    private static final boolean APM_SIM_NOT_PWDN = (SystemProperties.getInt(
+            APM_SIM_NOT_PWDN_PROPERTY, 0) == 1);
 
     /**
      * Get singleton instance of SubscriptionManager.
@@ -664,26 +670,34 @@ public class SubscriptionManager extends Handler {
 
         if (setSubParam.appType.equals("GLOBAL") &&
                 (setSubParam.subStatus == SubscriptionStatus.SUB_ACTIVATE)) {
-            if ((mCardSubMgr.is3gppApp(setSubParam.subId, setSubParam.app3gppId)) &&
-                   setSubParam.app3gppAppStatus == SUB_NOT_CHANGED) {
-                if (ar.exception == null) {
-                    mCurrentAppId = setSubParam.app3gppId;
-                    setSubParam.app3gppAppStatus = SUB_ACTIVATE_SUCCESS;
-                } else {
-                    setSubParam.app3gppAppStatus = SUB_ACTIVATE_FAILED;
+            if (mCardSubMgr.is3gppApp(setSubParam.subId, setSubParam.app3gppId)) {
+                if (setSubParam.app3gppAppStatus == SUB_NOT_CHANGED) {
+                    if (ar.exception == null) {
+                        mCurrentAppId = setSubParam.app3gppId;
+                        setSubParam.app3gppAppStatus = SUB_ACTIVATE_SUCCESS;
+                    } else {
+                        setSubParam.app3gppAppStatus = SUB_ACTIVATE_FAILED;
+                    }
                 }
+            } else {
+                //cardInfo, uiccCard, or uiccCardApplication null, just set to failed
+                setSubParam.app3gppAppStatus = SUB_ACTIVATE_FAILED;
             }
-            if ((mCardSubMgr.is3gpp2App(setSubParam.subId, setSubParam.app3gpp2Id)) &&
-                     setSubParam.app3gpp2AppStatus == SUB_NOT_CHANGED) {
-                if (ar.exception == null) {
-                    mCurrentAppId = setSubParam.app3gpp2Id;
-                    setSubParam.app3gpp2AppStatus = SUB_ACTIVATE_SUCCESS;
-                } else {
-                    setSubParam.app3gpp2AppStatus = SUB_ACTIVATE_FAILED;
+            if (mCardSubMgr.is3gpp2App(setSubParam.subId, setSubParam.app3gpp2Id)) {
+                if (setSubParam.app3gpp2AppStatus == SUB_NOT_CHANGED) {
+                    if (ar.exception == null) {
+                        mCurrentAppId = setSubParam.app3gpp2Id;
+                        setSubParam.app3gpp2AppStatus = SUB_ACTIVATE_SUCCESS;
+                    } else {
+                        setSubParam.app3gpp2AppStatus = SUB_ACTIVATE_FAILED;
+                    }
                 }
+            } else {
+                setSubParam.app3gpp2AppStatus = SUB_ACTIVATE_FAILED;
             }
             if (setSubParam.app3gppAppStatus == SUB_NOT_CHANGED ||
                   setSubParam.app3gpp2AppStatus == SUB_NOT_CHANGED) {
+                logd("ACTIVATE: 3gpp/3gpp2 App status: " + SUB_NOT_CHANGED);
                 return;
             }
             if (setSubParam.app3gppAppStatus == SUB_ACTIVATE_SUCCESS
@@ -706,26 +720,33 @@ public class SubscriptionManager extends Handler {
             mActivatePending.put(SubscriptionId.values()[setSubParam.subId], null);
         } else if (setSubParam.appType.equals("GLOBAL") &&
                 (setSubParam.subStatus == SubscriptionStatus.SUB_DEACTIVATE)) {
-            if ((mCardSubMgr.is3gppApp(setSubParam.subId, setSubParam.app3gppId)) &&
-                   setSubParam.app3gppAppStatus == SUB_NOT_CHANGED) {
-                if (ar.exception == null) {
-                    mCurrentAppId = setSubParam.app3gppId;
-                    setSubParam.app3gppAppStatus = SUB_DEACTIVATE_SUCCESS;
-                } else {
-                    setSubParam.app3gppAppStatus = SUB_DEACTIVATE_FAILED;
+            if (mCardSubMgr.is3gppApp(setSubParam.subId, setSubParam.app3gppId)) {
+                if (setSubParam.app3gppAppStatus == SUB_NOT_CHANGED) {
+                    if (ar.exception == null) {
+                        mCurrentAppId = setSubParam.app3gppId;
+                        setSubParam.app3gppAppStatus = SUB_DEACTIVATE_SUCCESS;
+                    } else {
+                        setSubParam.app3gppAppStatus = SUB_DEACTIVATE_FAILED;
+                    }
                 }
+            } else {
+                setSubParam.app3gppAppStatus = SUB_DEACTIVATE_FAILED;
             }
-            if ((mCardSubMgr.is3gpp2App(setSubParam.subId, setSubParam.app3gpp2Id)) &&
-                     setSubParam.app3gpp2AppStatus == SUB_NOT_CHANGED) {
-                if (ar.exception == null) {
-                    mCurrentAppId = setSubParam.app3gpp2Id;
-                    setSubParam.app3gpp2AppStatus = SUB_DEACTIVATE_SUCCESS;
-                } else {
-                    setSubParam.app3gpp2AppStatus = SUB_DEACTIVATE_FAILED;
+            if (mCardSubMgr.is3gpp2App(setSubParam.subId, setSubParam.app3gpp2Id)) {
+                if (setSubParam.app3gpp2AppStatus == SUB_NOT_CHANGED) {
+                    if (ar.exception == null) {
+                        mCurrentAppId = setSubParam.app3gpp2Id;
+                        setSubParam.app3gpp2AppStatus = SUB_DEACTIVATE_SUCCESS;
+                    } else {
+                        setSubParam.app3gpp2AppStatus = SUB_DEACTIVATE_FAILED;
+                    }
                 }
+            } else {
+                setSubParam.app3gpp2AppStatus = SUB_DEACTIVATE_FAILED;
             }
             if (setSubParam.app3gppAppStatus == SUB_NOT_CHANGED ||
                   setSubParam.app3gpp2AppStatus == SUB_NOT_CHANGED) {
+                logd("DEACTIVATE: 3gpp/3gpp2 App status: " + SUB_NOT_CHANGED);
                 return;
             }
             if (setSubParam.app3gppAppStatus == SUB_DEACTIVATE_SUCCESS
@@ -901,11 +922,24 @@ public class SubscriptionManager extends Handler {
     }
 
     /**
+     * Checks if phone is shutting down or if card is powered down due to APM on.
+     */
+    private boolean isShutdownOrApmSimPwrDown() {
+        boolean isApmSimPwdn = !APM_SIM_NOT_PWDN &&
+                (Settings.Global.getInt(mContext.getContentResolver(),
+                Settings.Global.AIRPLANE_MODE_ON, 0) == 1);
+        logd("isShutdownOrApmSimPwrDown: mIsShutDownInProgress = " + mIsShutDownInProgress
+                + " isApmSimPwdn = " + isApmSimPwdn);
+        return (mIsShutDownInProgress || isApmSimPwdn);
+    }
+
+    /**
      * Updates the subscriptions preferences based on the number of active subscriptions.
      */
     private void updateSubPreferences() {
-        if (mIsShutDownInProgress) {
-            logd("updateSubPreferences: Shutdown in progress. Do not update sub prefernces");
+        if (isShutdownOrApmSimPwrDown()) {
+            logd("updateSubPreferences: Shutdown in progress or APM sim power down."
+                    + "Do not update sub preferences.");
             return;
         }
 
@@ -1197,7 +1231,7 @@ public class SubscriptionManager extends Handler {
         for (boolean available : mCardInfoAvailable) {
             result = result && available;
         }
-        return result || mAllCardsStatusAvailable;
+        return result;
     }
     private boolean isNewCardAvailable() {
         boolean result = false;
@@ -1368,30 +1402,68 @@ public class SubscriptionManager extends Handler {
     private boolean validateDeactivationRequest(Subscription sub) {
         // Check the parameters here!
         // subStatus, subId, slotId, appIndex
-        if (sub.subStatus == Subscription.SubscriptionStatus.SUB_DEACTIVATE
+        if (sub.appType.equals("GLOBAL")) {
+            if (sub.slotId >= 0 && sub.slotId < NUM_SUBSCRIPTIONS) {
+                int globalAppsIndex[] = mCardSubMgr.getGlobalAppsIndex(sub.slotId);
+                if (sub.subStatus == Subscription.SubscriptionStatus.SUB_DEACTIVATE
+                        && (sub.subId >= 0 && sub.subId < NUM_SUBSCRIPTIONS)
+                        && (mCardSubMgr.getCardSubscriptions(sub.slotId) != null)
+                        && (globalAppsIndex[0] >= 0
+                            && globalAppsIndex[0] <
+                            mCardSubMgr.getCardSubscriptions(sub.slotId).getLength())
+                        && (globalAppsIndex[1] >= 0
+                            && globalAppsIndex[1] <
+                            mCardSubMgr.getCardSubscriptions(sub.slotId).getLength())) {
+                    return true;
+                }
+            }
+        } else {
+            if (sub.subStatus == Subscription.SubscriptionStatus.SUB_DEACTIVATE
                 && (sub.subId >= 0 && sub.subId < NUM_SUBSCRIPTIONS)
                 && (sub.slotId >= 0 && sub.slotId < NUM_SUBSCRIPTIONS)
                 && (sub.getAppIndex() >= 0
                         && (mCardSubMgr.getCardSubscriptions(sub.slotId) != null)
                         && sub.getAppIndex() <
                         mCardSubMgr.getCardSubscriptions(sub.slotId).getLength())) {
-            return true;
+                return true;
+            }
         }
+        logd("subId:" + sub.subId + " slotId: " + sub.slotId +
+                    " validate DeactivationRequest false.");
         return false;
     }
 
     private boolean validateActivationRequest(Subscription sub) {
         // Check the parameters here!
         // subStatus, subId, slotId, appIndex
-        if (sub.subStatus == Subscription.SubscriptionStatus.SUB_ACTIVATE
-                && (sub.subId >= 0 && sub.subId < NUM_SUBSCRIPTIONS)
-                && (sub.slotId >= 0 && sub.slotId < NUM_SUBSCRIPTIONS)
-                && (sub.getAppIndex() >= 0
+        if (sub.appType.equals("GLOBAL")) {
+            if (sub.slotId >= 0 && sub.slotId < NUM_SUBSCRIPTIONS) {
+                int globalAppsIndex[] = mCardSubMgr.getGlobalAppsIndex(sub.slotId);
+                if (sub.subStatus == Subscription.SubscriptionStatus.SUB_ACTIVATE
+                        && (sub.subId >= 0 && sub.subId < NUM_SUBSCRIPTIONS)
                         && (mCardSubMgr.getCardSubscriptions(sub.slotId) != null)
-                        && sub.getAppIndex() <
-                        mCardSubMgr.getCardSubscriptions(sub.slotId).getLength())) {
-            return true;
+                        && (globalAppsIndex[0] >= 0
+                            && globalAppsIndex[0] <
+                            mCardSubMgr.getCardSubscriptions(sub.slotId).getLength())
+                        && (globalAppsIndex[1] >= 0
+                            && globalAppsIndex[1] <
+                            mCardSubMgr.getCardSubscriptions(sub.slotId).getLength())) {
+                    return true;
+                }
+            }
+        } else {
+            if (sub.subStatus == Subscription.SubscriptionStatus.SUB_ACTIVATE
+                    && (sub.subId >= 0 && sub.subId < NUM_SUBSCRIPTIONS)
+                    && (sub.slotId >= 0 && sub.slotId < NUM_SUBSCRIPTIONS)
+                    && (sub.getAppIndex() >= 0
+                            && (mCardSubMgr.getCardSubscriptions(sub.slotId) != null)
+                            && sub.getAppIndex() <
+                            mCardSubMgr.getCardSubscriptions(sub.slotId).getLength())) {
+                return true;
+            }
         }
+        logd("subId:" + sub.subId + " slotId: " + sub.slotId +
+                    " validate ActivationRequest false.");
         return false;
     }
 
