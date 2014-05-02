@@ -278,34 +278,6 @@ public final class MSimDcTracker extends DcTracker {
 
     @Override
     protected boolean isDataAllowed(ApnContext apnContext) {
-        if (SystemProperties.getBoolean("persist.env.data.disable.sub2", false)) {
-            // restrict SUB2's data only for MMS in China and Macau
-            if (DBG)
-                log("persist.env.data.disable.sub2 enabled");
-            if (DBG)
-                log("subscription:" + mPhone.getSubscription() + ",DataProfileType:"
-                        + apnContext.getDataProfileType());
-            if (mPhone.getSubscription() == MSimConstants.SUB2) {
-                boolean inChina = true;
-                String operatorNumeric = mPhone.getServiceState()
-                        .getOperatorNumeric();
-                if (DBG)
-                    log("operator numeric is:" + operatorNumeric);
-                if (null != operatorNumeric && operatorNumeric.length() >= 3) {
-                    String mcc = (String) operatorNumeric.subSequence(0, 3);
-                    // China mainland and Macau
-                    if (!mcc.equals(MCC.CHINA.toString())
-                            && !mcc.equals(MCC.MACAU.toString())) {
-                        inChina = false;
-                    }
-                }
-                if (inChina
-                        && !apnContext.getDataProfileType().equals(
-                                PhoneConstants.APN_TYPE_MMS)) {
-                    return false;
-                }
-            }
-        }
         return super.isDataAllowed(apnContext);
     }
 
