@@ -157,6 +157,12 @@ public class MSimCDMALTEPhone extends CDMALTEPhone {
 
     @Override
     public void handleMessage(Message msg) {
+        if (!mIsTheCurrentActivePhone) {
+            log("Received message " + msg + " on sub " + mSubscription +
+                "[" + msg.what + "] while being destroyed. Ignoring.");
+            return;
+        }
+
         switch (msg.what) {
             case EVENT_SUBSCRIPTION_ACTIVATED:
                 log("EVENT_SUBSCRIPTION_ACTIVATED");
