@@ -51,7 +51,6 @@ import android.os.Handler;
 import android.os.Message;
 import android.os.Registrant;
 import android.os.RegistrantList;
-import android.os.SystemProperties;
 import android.provider.Settings;
 import android.provider.Settings.SettingNotFoundException;
 import android.telephony.MSimTelephonyManager;
@@ -213,11 +212,6 @@ public class SubscriptionManager extends Handler {
                 }
             }
         };
-
-    // If persist.radio.apm_sim_not_pwdn = 1, sim will NOT be powered down during APM ON.
-    private static final String APM_SIM_NOT_PWDN_PROPERTY = "persist.radio.apm_sim_not_pwdn";
-    private static final boolean APM_SIM_NOT_PWDN = (SystemProperties.getInt(
-            APM_SIM_NOT_PWDN_PROPERTY, 0) == 1);
 
     /**
      * Get singleton instance of SubscriptionManager.
@@ -856,24 +850,11 @@ public class SubscriptionManager extends Handler {
     }
 
     /**
-     * Checks if phone is shutting down or if card is powered down due to APM on.
-     */
-    private boolean isShutdownOrApmSimPwrDown() {
-        boolean isApmSimPwdn = !APM_SIM_NOT_PWDN &&
-                (Settings.Global.getInt(mContext.getContentResolver(),
-                Settings.Global.AIRPLANE_MODE_ON, 0) == 1);
-        logd("isShutdownOrApmSimPwrDown: mIsShutDownInProgress = " + mIsShutDownInProgress
-                + " isApmSimPwdn = " + isApmSimPwdn);
-        return (mIsShutDownInProgress || isApmSimPwdn);
-    }
-
-    /**
      * Updates the subscriptions preferences based on the number of active subscriptions.
      */
     private void updateSubPreferences() {
-        if (isShutdownOrApmSimPwrDown()) {
-            logd("updateSubPreferences: Shutdown in progress or APM sim power down."
-                    + "Do not update sub preferences.");
+        if (mIsShutDownInProgress) {
+            logd("updateSubPreferences: Shutdown in progress. Do not update sub prefernces");
             return;
         }
 
@@ -888,9 +869,10 @@ public class SubscriptionManager extends Handler {
                 // should not update sub preferences, instead wait for the activations to complete.
                 // This can happen when user changes the subscription app within the same sub.
                 // For ex: CSIM->Global, Global->CSIM etc.
-                if (mSetSubscriptionInProgress && isAnyPendingActivateRequest(i)) {
-                    logd("updateSubPreferences: Sub" + i
-                            + " has pending activation reqs. Do not update sub prefs now.");
+                if ((mSetSubscriptionInProgress && isAnyPendingActivateRequest(i)) ||
+                        mCardSubMgr.isApmSimPwrDown(i)) {
+                    logd("updateSubPreferences: Sub" + i + " has pending activation reqs or is in"
+                           + "APM sim powerdown. Do not update sub prefs now.");
                     return;
                 }
             }
@@ -1157,7 +1139,7 @@ public class SubscriptionManager extends Handler {
         for (boolean available : mCardInfoAvailable) {
             result = result && available;
         }
-        return result;
+        return result || mAllCardsStatusAvailable;
     }
     private boolean isNewCardAvailable() {
         boolean result = false;
@@ -1198,16 +1180,20 @@ public class SubscriptionManager extends Handler {
         // Reset the current subscription and notify the subscriptions deactivated.
         if (reason == CardUnavailableReason.REASON_RADIO_UNAVAILABLE
                 || reason == CardUnavailableReason.REASON_SIM_REFRESH_RESET
+                || reason == CardUnavailableReason.REASON_APM_SIM_POWER_DOWN
                 || (getCurrentSubscriptionReadiness(sub) == false
                 && reason == CardUnavailableReason.REASON_CARD_REMOVED)) {
             // Card has been removed from slot - cardIndex.
             // Mark the active subscription from this card as de-activated!!
             resetCurrentSubscription(sub);
-            updateSubPreferences();
+            if (reason == CardUnavailableReason.REASON_CARD_REMOVED) {
+                updateSubPreferences();
+            }
             notifySubscriptionDeactivated(sub.ordinal());
         }
 
-        if (reason == CardUnavailableReason.REASON_RADIO_UNAVAILABLE) {
+        if (reason == CardUnavailableReason.REASON_RADIO_UNAVAILABLE
+                || reason == CardUnavailableReason.REASON_APM_SIM_POWER_DOWN) {
             mAllCardsStatusAvailable = false;
         }
     }
