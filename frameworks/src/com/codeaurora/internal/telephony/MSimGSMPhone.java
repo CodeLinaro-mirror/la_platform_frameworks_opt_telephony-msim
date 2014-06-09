@@ -350,6 +350,12 @@ public class MSimGSMPhone extends GSMPhone {
         return cf;
     }
 
+    @Override
+    public void setPreferredNetworkType(int networkType, Message response) {
+        ModemBindingPolicyHandler.getInstance().
+                setPreferredNetworkType(networkType, mSubscription, response);
+    }
+
     public void registerForAllDataDisconnected(Handler h, int what, Object obj) {
         ((MSimDcTracker)mDcTracker)
                 .registerForAllDataDisconnected(h, what, obj);
