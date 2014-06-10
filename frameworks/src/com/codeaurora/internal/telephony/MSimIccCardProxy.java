@@ -104,37 +104,8 @@ public class MSimIccCardProxy extends IccCardProxy {
                 break;
 
             case EVENT_RECORDS_LOADED:
-                if (mIccRecords != null) {
-                    String operator = mIccRecords.getOperatorNumeric();
-                    int sub = mCardIndex;
-
-                    log("operator = " + operator + " SUB = " + sub);
-
-                    if (operator != null) {
-                        MSimTelephonyManager.setTelephonyProperty(
-                                PROPERTY_ICC_OPERATOR_NUMERIC, sub, operator);
-                        if (mCurrentAppType == UiccController.APP_FAM_3GPP) {
-                            MSimTelephonyManager.setTelephonyProperty(
-                                    PROPERTY_APN_SIM_OPERATOR_NUMERIC, sub, operator);
-                        }
-                        String countryCode = operator.substring(0,3);
-                        if (countryCode != null) {
-                            MSimTelephonyManager.setTelephonyProperty(
-                                    PROPERTY_ICC_OPERATOR_ISO_COUNTRY, sub,
-                                    MccTable.countryCodeForMcc(Integer.parseInt(countryCode)));
-                        } else {
-                            loge("EVENT_RECORDS_LOADED Country code is null");
-                        }
-
-                        // Update MCC MNC device configuration information only for default sub.
-                        if (sub == TelephonyManager.getDefaultSubscription()) {
-                            log("Update mccmnc config for default subscription.");
-                            MccTable.updateMccMncConfiguration(mContext, operator);
-                        }
-                    } else {
-                        loge("EVENT_RECORDS_LOADED Operator name is null");
-                    }
-                }
+                log("EVENT_RECORDS_LOADED");
+                setIccOperatorNumeric();
                 broadcastIccStateChangedIntent(IccCardConstants.INTENT_VALUE_ICC_LOADED, null);
                 break;
 
@@ -161,6 +132,7 @@ public class MSimIccCardProxy extends IccCardProxy {
         mSubscriptionData = subMgr.getCurrentSubscription(mCardIndex);
 
         updateIccAvailability();
+        updateIccProperties();
         updateStateProperty();
     }
 
@@ -213,6 +185,59 @@ public class MSimIccCardProxy extends IccCardProxy {
             MSimTelephonyManager.setTelephonyProperty(
                     PROPERTY_ICC_OPERATOR_ALPHA, mCardIndex, "");
          }
+    }
+
+    private void updateIccProperties() {
+        log("updateIccProperties: isRecordsLoaded = " +
+                ((mIccRecords != null) ? mIccRecords.getRecordsLoaded(): false) +
+                " mCurrentAppType = " + mCurrentAppType + " state = " +
+                mExternalState);
+        if (mIccRecords != null) {
+            if (mIccRecords.getRecordsLoaded() && mExternalState == State.READY) {
+                setIccOperatorNumeric();
+            }
+            if (mCurrentAppType == UiccController.APP_FAM_3GPP) {
+                String spn = mIccRecords.getServiceProviderName();
+                if (spn != null) {
+                    MSimTelephonyManager.setTelephonyProperty(
+                            PROPERTY_ICC_OPERATOR_ALPHA, mCardIndex, spn);
+                }
+            }
+        }
+    }
+
+    private void setIccOperatorNumeric() {
+        if (mIccRecords != null) {
+            String operator = mIccRecords.getOperatorNumeric();
+            int sub = mCardIndex;
+
+            log("setIccOperatorNumeric: operator = " + operator + " SUB = " + sub);
+
+            if (operator != null) {
+                MSimTelephonyManager.setTelephonyProperty(
+                        PROPERTY_ICC_OPERATOR_NUMERIC, sub, operator);
+                if (mCurrentAppType == UiccController.APP_FAM_3GPP) {
+                    MSimTelephonyManager.setTelephonyProperty(
+                            PROPERTY_APN_SIM_OPERATOR_NUMERIC, sub, operator);
+                }
+                String countryCode = operator.substring(0,3);
+                if (countryCode != null) {
+                    MSimTelephonyManager.setTelephonyProperty(
+                            PROPERTY_ICC_OPERATOR_ISO_COUNTRY, sub,
+                            MccTable.countryCodeForMcc(Integer.parseInt(countryCode)));
+                } else {
+                    loge("setIccOperatorNumeric: Country code is null");
+                }
+
+                // Update MCC MNC device configuration information only for default sub.
+                if (sub == TelephonyManager.getDefaultSubscription()) {
+                    log("setIccOperatorNumeric:update mccmnc config for default subscription.");
+                    MccTable.updateMccMncConfiguration(mContext, operator);
+                }
+            } else {
+                loge("setIccOperatorNumeric: Operator numeric is null");
+            }
+        }
     }
 
     private void updateStateProperty() {
