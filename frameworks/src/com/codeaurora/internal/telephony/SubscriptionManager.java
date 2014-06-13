@@ -39,6 +39,7 @@ import com.android.internal.telephony.uicc.UiccController;
 import com.android.internal.telephony.MSimConstants;
 import com.android.internal.telephony.MSimConstants.CardUnavailableReason;
 import com.android.internal.telephony.RIL;
+import com.android.internal.telephony.PhoneBase;
 
 import com.codeaurora.telephony.msim.Subscription.SubscriptionStatus;
 
@@ -51,6 +52,7 @@ import android.os.Handler;
 import android.os.Message;
 import android.os.Registrant;
 import android.os.RegistrantList;
+import android.os.SystemProperties;
 import android.provider.Settings;
 import android.provider.Settings.SettingNotFoundException;
 import android.telephony.MSimTelephonyManager;
@@ -136,6 +138,7 @@ public class SubscriptionManager extends Handler {
     private static final int EVENT_SET_DEFAULT_VOICE_SUBSCRIPTION_DONE = 12;
     private static final int EVENT_SHUTDOWN_ACTION_RECEIVED = 13;
     private static final int EVENT_MODEM_STACK_READY = 14;
+    private static final int EVENT_MODEM_DATA_CAPABILITY_UPDATE= 15;
 
     // Set Subscription Return status
     public static final String SUB_ACTIVATE_SUCCESS = "ACTIVATE SUCCESS";
@@ -186,6 +189,10 @@ public class SubscriptionManager extends Handler {
     //private MSimProxyManager mMSimProxyManager;
 
     private boolean mDataActive = false;
+
+    /* Simultaneous data allowed on multiple subscriptions */
+    /* 0 = dsds, 1 = dsda(singleData) 2 = dsda(dualData) */
+    private int mMsimConfig = 1;
 
     private Message mSetDdsCompleteMsg;
 
@@ -266,6 +273,8 @@ public class SubscriptionManager extends Handler {
         }
         mCardSubMgr.registerForAllCardsInfoAvailable(this, EVENT_ALL_CARD_INFO_AVAILABLE, null);
         mModemStackController.registerForStackReady(this, EVENT_MODEM_STACK_READY, null);
+        mModemStackController.registerForModemDataCapsUpdate(this,
+                EVENT_MODEM_DATA_CAPABILITY_UPDATE, null);
 
         mCi = ci;
         for (int i = 0; i < mCi.length; i++) {
@@ -403,6 +412,11 @@ public class SubscriptionManager extends Handler {
                 if (mAllCardsStatusAvailable) processAvailableCards();
                 break;
 
+            case EVENT_MODEM_DATA_CAPABILITY_UPDATE:
+                Rlog.d(LOG_TAG, "EVENT_MODEM_DATA_CAPABILITY_UPDATE");
+                handleModemDataCapUpdate();
+                break;
+
             default:
                 break;
         }
@@ -526,9 +540,11 @@ public class SubscriptionManager extends Handler {
             int[] ddsData = new int[2];
             ddsData[0] = mCurrentDds;
             ddsData[1] = (isTempSwitch? 1: 0);
-            MSimProxyManager.getInstance().registerForAllDataDisconnected(mCurrentDds, this,
-                    EVENT_ALL_DATA_DISCONNECTED, ddsData);
             mDdsSwitchRegistrants.notifyRegistrants();
+
+            AsyncResult tempAr = new AsyncResult(ddsData, null, null);
+            processAllDataDisconnected(tempAr);
+
         } else {
             Rlog.d(LOG_TAG, "setDataSubscriptionSource Failed : ");
             // Reset the flag.
@@ -542,14 +558,11 @@ public class SubscriptionManager extends Handler {
                 mSetDdsCompleteMsg = null;
             }
 
-            MSimProxyManager.getInstance().enableDataConnectivity(mCurrentDds);
         }
     }
 
     private void updateDataSubscription(boolean isTemporarySwitch) {
         logd("updateDefaultDataSubscription: isTempSwitch = " + isTemporarySwitch);
-        // Mark this as the current dds
-        MSimPhoneFactory.setDataSubscription(mQueuedDds);
 
         /* Save the user preferred data subscription in DB if it is not a temporary
            DDS switch.*/
@@ -557,21 +570,12 @@ public class SubscriptionManager extends Handler {
             MSimPhoneFactory.setDefaultDataSubscription(mQueuedDds);
         }
 
-        if (mCurrentDds != mQueuedDds) {
-            // The current DDS is changed.  Call update to unregister for all the
-            // events in DCT to avoid unnecessary processings in the non-DDS.
-            MSimProxyManager.getInstance().updateDataConnectionTracker(mCurrentDds);
-        }
+        // Mark this as the current dds
+        MSimPhoneFactory.setDataSubscription(mQueuedDds);
+
 
         mCurrentDds = mQueuedDds;
 
-        // Update the DCT corresponds to the new DDS.
-        MSimProxyManager.getInstance().updateDataConnectionTracker(mCurrentDds);
-
-        // Enable the data connectivity on new dds.
-        logd("setDataSubscriptionSource is Successful"
-                + "  Enable Data Connectivity on Subscription " + mCurrentDds);
-        MSimProxyManager.getInstance().enableDataConnectivity(mCurrentDds);
         mDataActive = true;
 
         // Reset the flag.
@@ -822,10 +826,7 @@ public class SubscriptionManager extends Handler {
                 // Clear the deactivate pending entry
                 mDeactivatePending.put(SubscriptionId.values()[setSubParam.subId], null);
 
-                if (mCurrentDds == setSubParam.subId) {
-                    // Deactivating the current DDS is failed. Try bring up data again.
-                    MSimProxyManager.getInstance().enableDataConnectivity(mCurrentDds);
-                }
+
             }else {
                 logd("UNKOWN: SHOULD NOT HIT HERE");
             }
@@ -1078,6 +1079,12 @@ public class SubscriptionManager extends Handler {
 
         notifyIfAnyNewCardsAvailable();
     }
+
+    private void handleModemDataCapUpdate() {
+        mMsimConfig = mModemStackController.getMaxDataAllowed();
+        Rlog.d(LOG_TAG, "handleModemDataCapUpdate maxDataAllowed = " + mMsimConfig);
+    }
+
 
     /**
      * Handles the EVENT_SET_PRIORITY_SUBSCRIPTION_DONE event
@@ -1381,8 +1388,6 @@ public class SubscriptionManager extends Handler {
                     logd("Deactivate all the data calls if there is any");
                     Message allDataCleanedUpMsg = Message.obtain(this,
                             EVENT_CLEANUP_DATA_CONNECTION_DONE, mCurrentDds);
-                    MSimProxyManager.getInstance().disableDataConnectivity(
-                            mCurrentDds, allDataCleanedUpMsg);
                     mSetDdsRequired = true;
                 } else {
                     logd("startNextPendingDeactivateRequests: Deactivating now");
@@ -1696,6 +1701,73 @@ public class SubscriptionManager extends Handler {
         setDataSubscription(subscription, false, onCompleteMsg);
     }
 
+    private void triggerDataSwitch(Message msgSetDataSub, boolean isTemporarySwitch,
+            int desiredSub) {
+        int defaultDataSub = MSimPhoneFactory.getDefaultDataSubscription();
+
+        logd("triggerDataSwitch: mCurrentDds = "
+                + mCurrentDds + " desired subscription = "
+                + desiredSub + " default data subscription = "
+                + defaultDataSub);
+
+        mMsimConfig = mModemStackController.getMaxDataAllowed();
+        logd("MaxDataCapability = " + mMsimConfig);
+        int config = mMsimConfig;
+
+        int propConfig = SystemProperties.getInt("test.msim.config", -1);
+        if (propConfig != -1) {
+            logd("overriding the modem mMSimConfig=" + mMsimConfig
+                    + " with property value = " + propConfig);
+            config = propConfig;
+        }
+        switch(config) {
+            case 0:
+                logd("current msim config = DSDS");
+                break;
+            case 1:
+                logd("current msim config = DSDA single data");
+                break;
+            case 2:
+                logd("current msim config = DSDA dual data");
+                break;
+            default:
+                logd("current msim config = fault");
+                break;
+        }
+
+        if (desiredSub != defaultDataSub) {
+            if (config == 0 || config == 1) {
+                if (isTemporarySwitch) {
+                    logd("Temp DDS switch in DSDS or DSDA(single data) config");
+                } else {
+                    logd("Permanent DDS switch in DSDS or DSDA(single data) config");
+                }
+                // Legacy implementation.
+                mCi[desiredSub].setDataSubscription(msgSetDataSub);
+            } else if (config == 2) {
+                if (isTemporarySwitch) {
+                    logd("Temp DDS switch in DSDA(dual data) config");
+                    logd("Initiate PS ATTACH on sub = "+desiredSub);
+                    mCi[desiredSub].requestOnDemandPsAttach(true, msgSetDataSub);
+                } else {
+                    logd("Permanent DDS switch in DSDA(dual data) config");
+                    mCi[desiredSub].setDataSubscription(msgSetDataSub);
+                }
+            }
+        } else {
+            if (config == 0 || config == 1) {
+                logd("Reverting DDS back to default in DSDS or DSSDA(single data) config");
+                // Legacy implementation
+                mCi[desiredSub].setDataSubscription(msgSetDataSub);
+            } else if (config == 2) {
+                logd("Reverting DDS back to default in DSSDA(dual data) config");
+                logd("Initiate PS DETACH on sub = "+mCurrentDds);
+                mCi[mCurrentDds].requestOnDemandPsAttach(false, msgSetDataSub);
+            }
+        }
+
+    }
+
     /**
      * Sets the designated data subscription source(DDS).
      * @param subscription
@@ -1718,8 +1790,6 @@ public class SubscriptionManager extends Handler {
                         + " is not yet activated, returning failure");
                 exception = new RuntimeException("Subscription not active");
             } else if (mCurrentDds != subscription) {
-                boolean flag = MSimProxyManager.getInstance()
-                         .disableDataConnectivityFlag(mCurrentDds);
                 mSetDdsCompleteMsg = onCompleteMsg;
                 mQueuedDds = subscription;
                 mDisableDdsInProgress = true;
@@ -1731,7 +1801,7 @@ public class SubscriptionManager extends Handler {
                         EVENT_SET_DATA_SUBSCRIPTION_DONE, ddsData);
                 Rlog.d(LOG_TAG, "Set DDS to " + mQueuedDds
                         + " Calling cmd interface setDataSubscription");
-                mCi[mQueuedDds].setDataSubscription(msgSetDataSub);
+                triggerDataSwitch(msgSetDataSub, isTemporarySwitch, subscription);
                 return;
             } else {
                 logd("Current subscription is same as requested Subscription");
