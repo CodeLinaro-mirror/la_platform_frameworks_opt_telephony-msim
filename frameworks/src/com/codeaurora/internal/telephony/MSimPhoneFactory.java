@@ -67,6 +67,8 @@ public class MSimPhoneFactory extends PhoneFactory {
 
     static private MSimProxyManager mMSimProxyManager;
     static private CardSubscriptionManager mCardSubscriptionManager;
+    static private ModemBindingPolicyHandler sModemBindingPolicyHandler;
+    static private ModemStackController sModemStackController;
     static private SubscriptionManager mSubscriptionManager;
     static private MSimUiccController mUiccController;
 
@@ -170,6 +172,10 @@ public class MSimPhoneFactory extends PhoneFactory {
                 // call getInstance()
                 mUiccController = MSimUiccController.make(context, sCommandsInterfaces);
 
+                sModemStackController = ModemStackController.make(context,
+                        mUiccController, sCommandsInterfaces);
+                sModemBindingPolicyHandler = ModemBindingPolicyHandler.make(context,
+                        mUiccController, sCommandsInterfaces);
                 mCardSubscriptionManager = CardSubscriptionManager.getInstance(context,
                         mUiccController, sCommandsInterfaces);
                 mSubscriptionManager = SubscriptionManager.getInstance(context,

@@ -135,6 +135,7 @@ public class SubscriptionManager extends Handler {
     private static final int EVENT_SET_PRIORITY_SUBSCRIPTION_DONE = 11;
     private static final int EVENT_SET_DEFAULT_VOICE_SUBSCRIPTION_DONE = 12;
     private static final int EVENT_SHUTDOWN_ACTION_RECEIVED = 13;
+    private static final int EVENT_MODEM_STACK_READY = 14;
 
     // Set Subscription Return status
     public static final String SUB_ACTIVATE_SUCCESS = "ACTIVATE SUCCESS";
@@ -161,6 +162,7 @@ public class SubscriptionManager extends Handler {
     // The User preferred subscription information
     private SubscriptionData mUserPrefSubs = null;
     private CardSubscriptionManager mCardSubMgr;
+    private ModemStackController mModemStackController;
 
     private boolean[] mCardInfoAvailable = new boolean[mNumPhones];
     private boolean[] mIsNewCard = new boolean[mNumPhones];
@@ -253,6 +255,8 @@ public class SubscriptionManager extends Handler {
         // Read the user preferred subscriptions from the system property
         getUserPreferredSubs();
 
+        mModemStackController = ModemStackController.getInstance();
+
         mCardSubMgr = CardSubscriptionManager.getInstance(context, uiccController, ci);
         for (int i=0; i < mNumPhones; i++) {
             mCardSubMgr.registerForCardInfoAvailable(i, this,
@@ -261,6 +265,7 @@ public class SubscriptionManager extends Handler {
                     EVENT_CARD_INFO_NOT_AVAILABLE, new Integer(i));
         }
         mCardSubMgr.registerForAllCardsInfoAvailable(this, EVENT_ALL_CARD_INFO_AVAILABLE, null);
+        mModemStackController.registerForStackReady(this, EVENT_MODEM_STACK_READY, null);
 
         mCi = ci;
         for (int i = 0; i < mCi.length; i++) {
@@ -391,6 +396,11 @@ public class SubscriptionManager extends Handler {
             case EVENT_SHUTDOWN_ACTION_RECEIVED:
                 logd("EVENT_SHUTDOWN_ACTION_RECEIVED");
                 mIsShutDownInProgress = true;
+                break;
+
+            case EVENT_MODEM_STACK_READY:
+                logd("EVENT_MODEM_STACK_READY");
+                if (mAllCardsStatusAvailable) processAvailableCards();
                 break;
 
             default:
@@ -851,14 +861,25 @@ public class SubscriptionManager extends Handler {
                 currentSub,
                 subStatus,
                 cause);
-        // do not saveUserPreferredSubscription in case of failure
-        if (ar.exception == null || saveGlobalSettings) {
-            saveUserPreferredSubscription(setSubParam.subId,
-                    getCurrentSubscription(SubscriptionId.values()[setSubParam.subId]));
+
+        //send Sub Deactivation result to ModemStackController if Binding is in progress.
+        //do not saveUserPreferredSubscription in case of binding in progress.
+        if (!mModemStackController.isStackReady() &&
+                (setSubParam.subStatus == SubscriptionStatus.SUB_DEACTIVATE)) {
+            Message msg = mModemStackController.obtainMessage(mModemStackController
+                    .EVENT_SUB_DEACTIVATED, new Integer(setSubParam.subId));
+            AsyncResult.forMessage(msg, subStatus, null);
+            msg.sendToTarget();
         } else {
-            // Failure case: update the subscription readiness properly.
-            updateSubscriptionReadiness(setSubParam.subId,
-                    (subStatus == SubscriptionStatus.SUB_ACTIVATED));
+            // do not saveUserPreferredSubscription in case of failure
+            if ((ar.exception == null || saveGlobalSettings)) {
+                saveUserPreferredSubscription(setSubParam.subId,
+                        getCurrentSubscription(SubscriptionId.values()[setSubParam.subId]));
+            } else {
+                // Failure case: update the subscription readiness properly.
+                updateSubscriptionReadiness(setSubParam.subId,
+                        (subStatus == SubscriptionStatus.SUB_ACTIVATED));
+            }
         }
 
         mSubResult[setSubParam.subId] = cause;
@@ -919,8 +940,9 @@ public class SubscriptionManager extends Handler {
      * Updates the subscriptions preferences based on the number of active subscriptions.
      */
     private void updateSubPreferences() {
-        if (mIsShutDownInProgress) {
-            logd("updateSubPreferences: Shutdown in progress. Do not update sub prefernces");
+        if (mIsShutDownInProgress || !mModemStackController.isStackReady()) {
+            logd("updateSubPreferences: Shutdown in progress or Stack not ready."
+                    + "Do not update sub preferences.");
             return;
         }
 
@@ -1377,6 +1399,11 @@ public class SubscriptionManager extends Handler {
      * Process activate requests.  Set the subscription mode if required.
      */
     private void processActivateRequests() {
+        if (!mModemStackController.isStackReady()) {
+            logd("processActivateRequests: Stack is Not Ready. EXIT!!!");
+            return;
+        }
+
         logd("processActivateRequests: mSetSubscriptionInProgress = "
                  + mSetSubscriptionInProgress);
         if (!mSetSubscriptionInProgress) {
@@ -1723,6 +1750,21 @@ public class SubscriptionManager extends Handler {
         }
     }
 
+    public void deactivateAllSubs() {
+        SubscriptionData subData = new SubscriptionData(mNumPhones);
+        for (int i = 0; i < mNumPhones; i++) {
+            Subscription sub = getCurrentSubscription(i);
+            subData.subscription[i].copyFrom(sub);
+            logd("deactivateAllSubs: Deactivate Sub [" + i + "]");
+            subData.subscription[i].slotId = Subscription.SUBSCRIPTION_INDEX_INVALID;
+            subData.subscription[i].m3gppIndex = Subscription.SUBSCRIPTION_INDEX_INVALID;
+            subData.subscription[i].m3gpp2Index = Subscription.SUBSCRIPTION_INDEX_INVALID;
+            subData.subscription[i].subId = i;
+            subData.subscription[i].subStatus = Subscription.
+                    SubscriptionStatus.SUB_DEACTIVATE;
+        }
+        setSubscription(subData);
+    }
 
     /**
      * Notifies handler when the SUB subId is deactivated.
