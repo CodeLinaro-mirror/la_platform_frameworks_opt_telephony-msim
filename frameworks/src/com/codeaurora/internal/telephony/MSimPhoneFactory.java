@@ -212,6 +212,7 @@ public class MSimPhoneFactory extends PhoneFactory {
                 sDefaultPhoneProxy.updateDefaultPhoneInSubInfo(sProxyPhone);
                 sDefaultPhoneProxy.updateDefaultSMSIntfManager(getSMSSubscription());
 
+                updatePhoneSubInfo();
                 // Ensure that we have a default SMS app. Requesting the app with
                 // updateIfNeeded set to true is enough to configure a default SMS app.
                 ComponentName componentName =
@@ -263,6 +264,14 @@ public class MSimPhoneFactory extends PhoneFactory {
         return sProxyPhones[subscription];
     }
 
+    public static void updatePhoneSubInfo() {
+        int defaultSubId = getDefaultSubscription();
+        if (defaultSubId < 0 && defaultSubId >= sProxyPhones.length) {
+            defaultSubId = 0;
+        }
+        sDefaultPhoneProxy.updatePhoneSubInfo(sProxyPhones[defaultSubId].getPhoneSubInfo());
+    }
+
     // TODO: move the get/set subscription APIs to SubscriptionManager
 
     /* Sets the default subscription. If only one phone instance is active that
@@ -284,7 +293,7 @@ public class MSimPhoneFactory extends PhoneFactory {
 
         // Update MCC MNC device configuration information
         String defaultMccMnc = MSimTelephonyManager.getDefault().getSimOperator(subscription);
-        MccTable.updateMccMncConfiguration(sContext, defaultMccMnc);
+        MccTable.updateMccMncConfiguration(sContext, defaultMccMnc, false);
 
         // Broadcast an Intent for default sub change
         Intent intent = new Intent(MSimTelephonyIntents.ACTION_DEFAULT_SUBSCRIPTION_CHANGED);
