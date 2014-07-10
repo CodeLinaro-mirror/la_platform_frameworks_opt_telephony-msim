@@ -147,6 +147,7 @@ public class CardSubscriptionManager extends Handler {
     private static final int EVENT_GET_ICCID_DONE = 3;
     private static final int EVENT_UPDATE_UICC_STATUS = 4;
     private static final int EVENT_SIM_REFRESH = 5;
+    private static final int EVENT_MODEM_STACK_READY = 6;
 
     //***** Class Variables
     private static CardSubscriptionManager sCardSubscriptionManager;
@@ -154,6 +155,7 @@ public class CardSubscriptionManager extends Handler {
 
     private CommandsInterface[] mCi;
     private MSimUiccController mUiccController;
+    private ModemStackController mModemStackController;
     private int mNumPhones = MSimTelephonyManager.getDefault().getPhoneCount();
     private boolean[] mSubActivated = new boolean[mNumPhones];
 
@@ -198,6 +200,7 @@ public class CardSubscriptionManager extends Handler {
         mContext = context;
         mCi = ci;
         mUiccController = uiccManager;
+        mModemStackController = ModemStackController.getInstance();
 
         for (int i = 0; i < mCi.length; i++) {
             // Register for Subscription ready event for both the subscriptions.
@@ -210,6 +213,10 @@ public class CardSubscriptionManager extends Handler {
         }
 
         mUiccController.registerForIccChanged(this, EVENT_ICC_CHANGED, null);
+
+        if (mModemStackController != null) {
+            mModemStackController.registerForStackReady(this, EVENT_MODEM_STACK_READY, null);
+        }
 
         mCardSubData = new SubscriptionData[mNumPhones];
         mUiccCardList = new ArrayList<CardInfo>(mNumPhones);
@@ -255,10 +262,24 @@ public class CardSubscriptionManager extends Handler {
                 processSimRefresh((AsyncResult)msg.obj);
                 break;
 
+            case EVENT_MODEM_STACK_READY:
+                logd("EVENT_MODEM_STACK_READY");
+                processStackReady();
+                break;
+
             default:
                 break;
         }
 
+    }
+
+    private void processStackReady() {
+        //After update binding is completed, UIM/RIL will not send ICC changed indication.
+        //so call handleIccChanged on all subs to get latest card info after Stack is Ready.
+        for (int i = 0; i < mNumPhones; i++) {
+            AsyncResult ar = new AsyncResult(null, new Integer(i), null);
+            handleIccChanged(ar);
+        }
     }
 
     private void processSimRefresh(AsyncResult ar) {
@@ -561,7 +582,7 @@ public class CardSubscriptionManager extends Handler {
 
     private boolean isGlobalmodeSupported(Integer cardIndex, UiccCard uiccCard, int numApps) {
         boolean isGsmApp = false, isCdmaApp = false, isGlobalmode = false;
-        if (cardIndex == 0 && uiccCard != null) {
+        if (uiccCard != null) {
             for (int appIndex = 0; appIndex < numApps; appIndex++) {
                 UiccCardApplication uiccCardApplication = uiccCard.getApplicationIndex(appIndex);
                 if (uiccCardApplication != null) {
