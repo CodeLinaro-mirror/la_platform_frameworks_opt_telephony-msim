@@ -120,6 +120,7 @@ public class ModemStackController extends Handler {
     private static final int GET_MODEM_CAPS_BUFFER_LEN = 6;
     private static final int SUCCESS = 1;
     private static final int FAILURE = 0;
+    private static final int PRIMARY_STACK_ID = 0;
 
     //***** Class Variables
     private static ModemStackController sModemStackController;
@@ -294,6 +295,10 @@ public class ModemStackController extends Handler {
 
         if (result == null && ar.exception instanceof CommandException) {
             loge("onGetModemCapabilityDone: EXIT!, result null or Exception =" + ar.exception);
+            //On Modem Packages which do not support GetModemCaps RIl will return exception
+            //On such Modem packages notify stack is ready so that SUB Activation can continue.
+            mIsStackReady = true;
+            mStackReadyRegistrants.notifyRegistrants();
             return;
         }
 
@@ -525,6 +530,15 @@ public class ModemStackController extends Handler {
 
     public int getCurrentStackIdForSub(int subId) {
         return mCurrentStackId[subId];
+    }
+
+    public int getPrimarySub() {
+        for (int i = 0; i < mNumPhones; i++) {
+            if (getCurrentStackIdForSub(i) == PRIMARY_STACK_ID) {
+                return i;
+            }
+        }
+        return 0;
     }
 
     public ModemCapabilityInfo getModemRatCapsForSub(int subId) {
