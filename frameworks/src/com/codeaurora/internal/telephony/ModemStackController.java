@@ -295,6 +295,10 @@ public class ModemStackController extends Handler {
 
         if (result == null && ar.exception instanceof CommandException) {
             loge("onGetModemCapabilityDone: EXIT!, result null or Exception =" + ar.exception);
+            //On Modem Packages which do not support GetModemCaps RIl will return exception
+            //On such Modem packages notify stack is ready so that SUB Activation can continue.
+            mIsStackReady = true;
+            mStackReadyRegistrants.notifyRegistrants();
             return;
         }
 
