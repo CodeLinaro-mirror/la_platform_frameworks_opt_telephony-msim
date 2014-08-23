@@ -71,7 +71,7 @@ public final class MSimDcTracker extends DcTracker {
     MSimDcTracker(PhoneBase p) {
         super(p);
         mSubscription = mPhone.getSubscription();
-        mInternalDataEnabled = isActiveDataSubscription();
+        mInternalDataEnabled = true;
         log("mInternalDataEnabled (is data sub?) = " + mInternalDataEnabled);
     }
 
@@ -125,8 +125,7 @@ public final class MSimDcTracker extends DcTracker {
     @Override
     public void handleMessage (Message msg) {
         if (!isActiveDataSubscription()) {
-            loge("Ignore msgs since phone is not the current DDS");
-            return;
+            loge("handleMessage on non-dds sub");
         }
         switch (msg.what) {
             case DctConstants.EVENT_SET_INTERNAL_DATA_ENABLE:
@@ -343,9 +342,7 @@ public final class MSimDcTracker extends DcTracker {
     }
 
     public void updateRecords() {
-        if (isActiveDataSubscription()) {
-            onUpdateIcc();
-        }
+        onUpdateIcc();
     }
 
     public void cleanUpAllConnections(String cause, Message disconnectAllCompleteMsg) {
@@ -399,39 +396,16 @@ public final class MSimDcTracker extends DcTracker {
 
     @Override
     public synchronized int disableApnType(String type) {
-        if (isActiveDataSubscription()) {
-            return super.disableApnType(type);
-        } else {
-            if(type.equals(PhoneConstants.APN_TYPE_DEFAULT)) {
-                log("disableApnType(): NOT active DDS, apnContext setEnabled as false for default");
-                ApnContext apnContext = mApnContexts.get(type);
-                apnContext.setEnabled(false);
-            }
-            return PhoneConstants.APN_REQUEST_FAILED;
-        }
+        return super.disableApnType(type);
     }
 
     @Override
     public synchronized int enableApnType(String apnType) {
-        if (isActiveDataSubscription()) {
-            return super.enableApnType(apnType);
-        } else {
-            if(apnType.equals(PhoneConstants.APN_TYPE_DEFAULT)) {
-                log("enableApnType(): NOT active DDS, apnContext setEnabled as true for default");
-                ApnContext apnContext = mApnContexts.get(apnType);
-                apnContext.setEnabled(true);
-            }
-            return PhoneConstants.APN_REQUEST_FAILED;
-        }
+        return super.enableApnType(apnType);
     }
 
     @Override
     protected void supplyMessenger() {
-        // Supply the data connection tracker messenger only if
-        // this is corresponding to the current DDS.
-        if (!isActiveDataSubscription()) {
-            return;
-        }
         super.supplyMessenger();
     }
 
