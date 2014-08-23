@@ -51,10 +51,18 @@ import com.android.internal.telephony.PhoneConstants;
 import com.android.internal.telephony.RILConstants;
 import com.android.internal.telephony.TelephonyIntents;
 
+import com.android.internal.telephony.RIL;
+import com.android.internal.telephony.uicc.IccUtils;
+
+
 import com.codeaurora.telephony.msim.Subscription.SubscriptionStatus;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+
+import java.util.Collections;
+import java.util.List;
+import java.util.ArrayList;
 
 /*
  * ModemStackController: Utility to provide the Stack capabilites and binding/unbinding
@@ -79,18 +87,27 @@ public class ModemStackController extends Handler {
         private int mStackId;
         //bit vector mask of all suported RATs
         private int mSupportedRatBitMask;
+        private int mVoiceDataCap;
+        private int mMaxDataCap;
 
-        public ModemCapabilityInfo(int stackId, int supportedRatBitMask) {
+        public ModemCapabilityInfo(int stackId, int supportedRatBitMask,
+                int voiceCap, int dataCap) {
             mStackId = stackId;
             mSupportedRatBitMask = supportedRatBitMask;
+            mVoiceDataCap = voiceCap;
+            mMaxDataCap = dataCap;
         }
 
         public int getSupportedRatBitMask() { return mSupportedRatBitMask;}
 
         public int getStackId() { return mStackId;}
+        public int getMaxDataCap() { return mMaxDataCap;}
 
         public String toString() {
-            return "[stack = " + mStackId + ", SuppRatBitMask = " + mSupportedRatBitMask + "]";
+            return "[stack = " + mStackId + ", SuppRatBitMask = "
+                + mSupportedRatBitMask + ", voiceDataCap = "
+                + mVoiceDataCap + ", maxDataCap = "
+                + mMaxDataCap +"]";
         }
     };
 
@@ -104,6 +121,7 @@ public class ModemStackController extends Handler {
     private static final int EVENT_SET_PREF_MODE_DONE = 7;
     public  static final int EVENT_SUB_DEACTIVATED = 8;
     private static final int EVENT_RADIO_AVAILABLE = 9;
+    private static final int EVENT_MODEM_CAPABILITY_CHANGED = 10;
 
     //*****States
     private static final int STATE_UNKNOWN = 1;
@@ -117,7 +135,7 @@ public class ModemStackController extends Handler {
     //*****Constants
     private static final int BIND_TO_STACK = 1;
     private static final int UNBIND_TO_STACK = 0;
-    private static final int GET_MODEM_CAPS_BUFFER_LEN = 6;
+    private static final int GET_MODEM_CAPS_BUFFER_LEN = 7;
     private static final int SUCCESS = 1;
     private static final int FAILURE = 0;
     private static final int PRIMARY_STACK_ID = 0;
@@ -140,6 +158,7 @@ public class ModemStackController extends Handler {
     private boolean[] mCmdFailed = new boolean[mNumPhones];
     private RegistrantList mStackReadyRegistrants = new RegistrantList();
     private RegistrantList mModemRatCapsAvailableRegistrants = new RegistrantList();
+    private RegistrantList mModemDataCapsAvailableRegistrants = new RegistrantList();
     private Message mUpdateStackMsg;
 
     //Modem capabilities as per StackId
@@ -190,6 +209,7 @@ public class ModemStackController extends Handler {
 
         for (int i = 0; i < mCi.length; i++) {
             mCi[i].registerForAvailable(this, EVENT_RADIO_AVAILABLE, new Integer(i));
+            mCi[i].registerForModemCapEvent(this, EVENT_MODEM_CAPABILITY_CHANGED, null);
         }
 
         for (int i = 0; i < mNumPhones; i++) {
@@ -222,7 +242,13 @@ public class ModemStackController extends Handler {
                 ar = (AsyncResult)msg.obj;
                 subId = (Integer)ar.userObj;
                 logd("EVENT_GET_MODEM_CAPS_DONE");
-                onGetModemCapabilityDone(ar, subId);
+                onGetModemCapabilityDone(ar, (byte[])ar.result, subId);
+                break;
+
+            case EVENT_MODEM_CAPABILITY_CHANGED:
+                ar = (AsyncResult)msg.obj;
+                logd("EVENT_MODEM_CAPABILITY_CHANGED ar =" + ar);
+                onUnsolModemCapabilityChanged(ar);
                 break;
 
             case CMD_DEACTIVATE_ALL_SUBS:
@@ -290,8 +316,7 @@ public class ModemStackController extends Handler {
         }
     }
 
-    private void onGetModemCapabilityDone(AsyncResult ar, int subId) {
-        byte[] result = (byte[])(ar.result);
+    private void onGetModemCapabilityDone(AsyncResult ar, byte[] result, int subId) {
 
         if (result == null && ar.exception instanceof CommandException) {
             loge("onGetModemCapabilityDone: EXIT!, result null or Exception =" + ar.exception);
@@ -316,6 +341,25 @@ public class ModemStackController extends Handler {
         } else {
             loge("Invalid Index!!!");
         }
+    }
+
+    private void onUnsolModemCapabilityChanged(AsyncResult ar) {
+        logd("onUnsolModemCapabilityChanged");
+        RIL.UnsolOemHookBuffer unsolOemHookBuffer = (RIL.UnsolOemHookBuffer)ar.result;
+
+        if(unsolOemHookBuffer == null && ar.exception instanceof CommandException) {
+            loge("onUnsolModemCapabilityChanged: EXIT!, result null or Exception =" + ar.exception);
+            return;
+
+        }
+        byte[] data = (byte[])unsolOemHookBuffer.getUnsolOemHookBuffer();
+        int subId = unsolOemHookBuffer.getRilInstance();
+
+        logd("onUnsolModemCapabilityChanged on subId = " + subId);
+
+        parseGetModemCapabilityResponse(data, subId);
+        notifyModemDataCapabilitiesAvailable();
+
     }
 
     private void onSubDeactivated(AsyncResult ar, int subId) {
@@ -449,6 +493,7 @@ public class ModemStackController extends Handler {
 
     private boolean areAllSubsinSameState(int state) {
         for (int subState : mSubState) {
+            logd("areAllSubsinSameState state= "+state + " substate="+subState);
             if (subState != state) return false;
         }
         return true;
@@ -471,33 +516,46 @@ public class ModemStackController extends Handler {
         return result;
     }
 
+    private void updateModemCapInfo(int subId, int stackId, int supportedRatBitMask,
+            int voiceDataCap, int maxDataCap) {
+
+        mCurrentStackId[subId] = stackId;
+        //Modem Capabilities are stored per StackId.
+        mModemCapInfo[mCurrentStackId[subId]] = new ModemCapabilityInfo
+                (mCurrentStackId[subId], supportedRatBitMask, voiceDataCap , maxDataCap);
+        logd("updateModemCapInfo: ModemCaps[" + subId +
+                "]" + mModemCapInfo[mCurrentStackId[subId]]);
+
+
+    }
+
     private void parseGetModemCapabilityResponse(byte[] result, int subId) {
         int supportedRatBitMask;
         int stackId;
+        int voiceDataCap;
+        int maxDataCap;
 
         if (result.length != GET_MODEM_CAPS_BUFFER_LEN) {
             loge("parseGetModemCapabilityResponse: EXIT!, result length(" + result.length
                     + ") and Expected length(" + GET_MODEM_CAPS_BUFFER_LEN + ") not matching.");
             return;
         }
+        logd("parseGetModemCapabilityResponse: buffer = "+IccUtils.bytesToHexString(result));
         ByteBuffer respBuffer = ByteBuffer.wrap(result);
         respBuffer.order(ByteOrder.nativeOrder());
 
         stackId = respBuffer.get();
 
-        if (stackId >= 0 && stackId < mNumPhones) {
-            mCurrentStackId[subId] = stackId;
-        } else {
+        if ( !(stackId >= 0 && stackId < mNumPhones) ) {
             loge("Invalid Index!!!");
             return;
         }
         supportedRatBitMask = respBuffer.getInt();
+        voiceDataCap = respBuffer.get();
+        maxDataCap = respBuffer.get();
 
-        //Modem Capabilities are stored per StackId.
-        mModemCapInfo[mCurrentStackId[subId]] = new ModemCapabilityInfo
-                (mCurrentStackId[subId], supportedRatBitMask);
-        logd("parseGetModemCapabilityResponse: ModemCaps[" + subId +
-                "]" + mModemCapInfo[mCurrentStackId[subId]]);
+        updateModemCapInfo(subId, stackId, supportedRatBitMask, voiceDataCap, maxDataCap);
+
     }
 
     private void syncPreferredNwModeFromDB() {
@@ -526,6 +584,18 @@ public class ModemStackController extends Handler {
 
     public boolean isStackReady() {
         return mIsStackReady;
+    }
+
+    public int getMaxDataAllowed() {
+        logd("getMaxDataAllowed");
+        List<Integer> unsortedList = new ArrayList<Integer>(mNumPhones);
+
+        for (int i = 0; i < mNumPhones; i++) {
+            unsortedList.add(mModemCapInfo[i].getMaxDataCap());
+        }
+        Collections.sort(unsortedList);
+
+        return unsortedList.get(mNumPhones-1);
     }
 
     public int getCurrentStackIdForSub(int subId) {
@@ -615,6 +685,11 @@ public class ModemStackController extends Handler {
            mModemRatCapsAvailableRegistrants.notifyRegistrants();
     }
 
+    private void notifyModemDataCapabilitiesAvailable() {
+           logd("notifyGetDataCapabilitiesDone");
+           mModemDataCapsAvailableRegistrants.notifyRegistrants();
+    }
+
     public void registerForModemRatCapsAvailable(Handler h, int what, Object obj) {
         Registrant r = new Registrant (h, what, obj);
         if (mModemRatCapabilitiesAvailable) {
@@ -625,6 +700,13 @@ public class ModemStackController extends Handler {
         }
     }
 
+    public void registerForModemDataCapsUpdate(Handler h, int what, Object obj) {
+        Registrant r = new Registrant (h, what, obj);
+
+        synchronized (mModemDataCapsAvailableRegistrants) {
+            mModemDataCapsAvailableRegistrants.add(r);
+        }
+    }
 
     private void recoverToPrevState() {
         if (mIsRecoveryInProgress) {
