@@ -1388,6 +1388,8 @@ public class SubscriptionManager extends Handler {
                     logd("Deactivate all the data calls if there is any");
                     Message allDataCleanedUpMsg = Message.obtain(this,
                             EVENT_CLEANUP_DATA_CONNECTION_DONE, mCurrentDds);
+                    MSimProxyManager.getInstance().disableDataConnectivity(
+                            mCurrentDds, allDataCleanedUpMsg);
                     mSetDdsRequired = true;
                 } else {
                     logd("startNextPendingDeactivateRequests: Deactivating now");

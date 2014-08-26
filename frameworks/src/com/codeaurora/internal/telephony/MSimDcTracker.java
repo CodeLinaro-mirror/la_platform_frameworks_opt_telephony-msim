@@ -19,6 +19,7 @@
 package com.codeaurora.telephony.msim;
 
 import android.app.AlarmManager;
+import android.content.ContentResolver;
 import android.content.Context;
 import android.os.AsyncResult;
 import android.os.Handler;
@@ -26,6 +27,7 @@ import android.os.Message;
 import android.os.RegistrantList;
 import android.os.SystemProperties;
 import android.provider.Settings;
+import android.provider.Settings.SettingNotFoundException;
 import android.telephony.MSimTelephonyManager;
 import android.telephony.Rlog;
 import android.telephony.ServiceState;
@@ -72,6 +74,8 @@ public final class MSimDcTracker extends DcTracker {
         super(p);
         mSubscription = mPhone.getSubscription();
         mInternalDataEnabled = true;
+        mUserDataEnabled = Settings.Global.getInt(mPhone.getContext().
+                getContentResolver(), Settings.Global.MOBILE_DATA + mSubscription, 1) == 1;
         log("mInternalDataEnabled (is data sub?) = " + mInternalDataEnabled);
     }
 
@@ -378,15 +382,8 @@ public final class MSimDcTracker extends DcTracker {
             mUserDataEnabled = Settings.Global.getInt(mPhone.getContext().getContentResolver(),
                     Settings.Global.MOBILE_DATA, 1) == 1;
 
-            if (mPhone instanceof MSimCDMALTEPhone) {
-                ((MSimCDMALTEPhone)mPhone).updateCurrentCarrierInProvider();
-                supplyMessenger();
-            } else if (mPhone instanceof MSimGSMPhone) {
-                ((MSimGSMPhone)mPhone).updateCurrentCarrierInProvider();
-                supplyMessenger();
-            } else {
-                log("Phone object is not MultiSim. This should not hit!!!!");
-            }
+            updateCurrentCarrierInProvider();
+            supplyMessenger();
 
         } else {
             unregisterForAllEvents();
@@ -454,6 +451,17 @@ public final class MSimDcTracker extends DcTracker {
             }
         }
         return super.isDataAllowed(apnContext);
+    }
+
+    @Override
+    public boolean getDataOnRoamingEnabled() {
+        try {
+            final ContentResolver resolver = mPhone.getContext().getContentResolver();
+            return Settings.Global.getInt(resolver, Settings.Global.DATA_ROAMING +
+                    mSubscription) != 0;
+        } catch (SettingNotFoundException snfe) {
+            return super.getDataOnRoamingEnabled();
+        }
     }
 
     @Override
