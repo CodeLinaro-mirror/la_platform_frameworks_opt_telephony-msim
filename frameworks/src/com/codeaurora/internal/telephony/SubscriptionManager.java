@@ -134,16 +134,15 @@ public class SubscriptionManager extends Handler {
     private static final int EVENT_SET_UICC_SUBSCRIPTION_DONE = 3;
     private static final int EVENT_SUBSCRIPTION_STATUS_CHANGED = 4;
     private static final int EVENT_SET_DATA_SUBSCRIPTION_DONE = 5;
-    private static final int EVENT_CLEANUP_DATA_CONNECTION_DONE = 6;
-    private static final int EVENT_ALL_DATA_DISCONNECTED = 7;
-    private static final int EVENT_RADIO_ON = 8;
-    private static final int EVENT_RADIO_OFF_OR_NOT_AVAILABLE = 9;
-    private static final int EVENT_PROCESS_AVAILABLE_CARDS = 10;
-    private static final int EVENT_SET_PRIORITY_SUBSCRIPTION_DONE = 11;
-    private static final int EVENT_SET_DEFAULT_VOICE_SUBSCRIPTION_DONE = 12;
-    private static final int EVENT_SHUTDOWN_ACTION_RECEIVED = 13;
-    private static final int EVENT_MODEM_STACK_READY = 14;
-    private static final int EVENT_MODEM_DATA_CAPABILITY_UPDATE= 15;
+    private static final int EVENT_ALL_DATA_DISCONNECTED = 6;
+    private static final int EVENT_RADIO_ON = 7;
+    private static final int EVENT_RADIO_OFF_OR_NOT_AVAILABLE = 8;
+    private static final int EVENT_PROCESS_AVAILABLE_CARDS = 9;
+    private static final int EVENT_SET_PRIORITY_SUBSCRIPTION_DONE = 10;
+    private static final int EVENT_SET_DEFAULT_VOICE_SUBSCRIPTION_DONE = 11;
+    private static final int EVENT_SHUTDOWN_ACTION_RECEIVED = 12;
+    private static final int EVENT_MODEM_STACK_READY = 13;
+    private static final int EVENT_MODEM_DATA_CAPABILITY_UPDATE= 14;
 
     // Set Subscription Return status
     public static final String SUB_ACTIVATE_SUCCESS = "ACTIVATE SUCCESS";
@@ -378,11 +377,6 @@ public class SubscriptionManager extends Handler {
                 processSubscriptionStatusChanged((AsyncResult)msg.obj);
                 break;
 
-            case EVENT_CLEANUP_DATA_CONNECTION_DONE:
-                logd("EVENT_CLEANUP_DATA_CONNECTION_DONE");
-                processCleanupDataConnectionDone((Integer)msg.obj);
-                break;
-
             case EVENT_SET_DATA_SUBSCRIPTION_DONE:
                 logd("EVENT_SET_DATA_SUBSCRIPTION_DONE");
                 processSetDataSubscriptionDone((AsyncResult)msg.obj);
@@ -596,17 +590,6 @@ public class SubscriptionManager extends Handler {
             mSetDdsCompleteMsg.sendToTarget();
             mSetDdsCompleteMsg = null;
         }
-    }
-
-    /**
-     * Handles the EVENT_CLEANUP_DATA_CONNECTION_DONE.
-     * @param ar
-     */
-    private void processCleanupDataConnectionDone(Integer subId) {
-        // Cleanup data connection is done!  Start processing the
-        // pending deactivate requests now.
-        mDataActive = false;
-        startNextPendingDeactivateRequests();
     }
 
     /**
@@ -1403,16 +1386,9 @@ public class SubscriptionManager extends Handler {
 
                 logd("startNextPendingDeactivateRequests: Need to deactivating SUB : " + newSub);
                 if (mCurrentDds == newSub.subId && mDataActive) {
-                    // This is the DDS.
-                    // Tear down all the data calls on this subscription. Once the
-                    // clean up completed, the set uicc subscription request with
-                    // deactivate will be sent to deactivate this subscription.
-                    logd("Deactivate all the data calls if there is any");
-                    Message allDataCleanedUpMsg = Message.obtain(this,
-                            EVENT_CLEANUP_DATA_CONNECTION_DONE, mCurrentDds);
-                    MSimProxyManager.getInstance().disableDataConnectivity(
-                            mCurrentDds, allDataCleanedUpMsg);
                     mSetDdsRequired = true;
+                    mDataActive = false;
+                    startNextPendingDeactivateRequests();
                 } else {
                     logd("startNextPendingDeactivateRequests: Deactivating now");
                     setUiccSubscription(newSub);
