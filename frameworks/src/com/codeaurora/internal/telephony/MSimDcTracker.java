@@ -444,7 +444,7 @@ public final class MSimDcTracker extends DcTracker {
             if ((apnContext.getDataProfileType().equals(PhoneConstants.APN_TYPE_DEFAULT) ||
                     apnContext.getDataProfileType().equals(PhoneConstants.APN_TYPE_IA) ||
                     apnContext.getDataProfileType().equals(PhoneConstants.APN_TYPE_HIPRI)) &&
-                    (mtmgr.getPreferredDataSubscription()!= mtmgr.getDefaultDataSubscription())) {
+                    (mSubscription != mtmgr.getDefaultDataSubscription())) {
                 log("Default data call activation not allowed if current " +
                         "data subscription is not the user preferred data subscription");
                 return false;
