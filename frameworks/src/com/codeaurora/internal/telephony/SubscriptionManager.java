@@ -1803,18 +1803,28 @@ public class SubscriptionManager extends Handler {
             Message onCompleteMsg) {
         boolean result = false;
         RuntimeException exception;
-
+        int defaultSub = MSimPhoneFactory.getDefaultDataSubscription();
         logd("setDataSubscription: mCurrentDds = "
-                + mCurrentDds + " new subscription = " + subscription);
+                + mCurrentDds + " new subscription = " + subscription
+                + " default data sub = " + defaultSub);
 
         if (!mDisableDdsInProgress) {
 
-            if (!getCurrentSubscriptionReadiness(SubscriptionId.values()[subscription])) {
+            if (!getCurrentSubscriptionReadiness(SubscriptionId.values()[subscription]) &&
+                   !(subscription == defaultSub && isTemporarySwitch)) {
                 logd("setDataSubscription: requested SUB:" + subscription
                         + " is not yet activated, returning failure");
                 exception = new RuntimeException("Subscription not active");
             } else if (mCurrentDds != subscription) {
                 mSetDdsCompleteMsg = onCompleteMsg;
+                if (!getCurrentSubscriptionReadiness(SubscriptionId.values()[subscription]) &&
+                        subscription == defaultSub && isTemporarySwitch) {
+                    subscription = getNextActiveSubscription(defaultSub);
+                    isTemporarySwitch = false;
+                    logd("setDataSubscription: Reverting back to default sub." +
+                            "But default sub deactivated. Force switch to sub = " + subscription);
+                }
+
                 mQueuedDds = subscription;
                 mDisableDdsInProgress = true;
                 int[] ddsData = new int[2];
