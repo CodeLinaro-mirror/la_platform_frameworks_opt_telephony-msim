@@ -397,6 +397,10 @@ public class ModemBindingPolicyHandler extends Handler {
             return;
         }
 
+        //save the network mode to DB first
+        MSimTelephonyManager.putIntAtIndex(mContext.getContentResolver(),
+                android.provider.Settings.Global.PREFERRED_NETWORK_MODE, subscription, networkType);
+
         logd("setPreferredNetworkType: nwMode:" + networkType + ", on subId:" + subscription);
 
         mIsSetPrefNwModeInProgress = true;
