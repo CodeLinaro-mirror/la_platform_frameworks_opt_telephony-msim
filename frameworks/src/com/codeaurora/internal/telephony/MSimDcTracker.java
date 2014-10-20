@@ -390,6 +390,7 @@ public final class MSimDcTracker extends DcTracker {
             } else {
                 log("Phone object is not MultiSim. This should not hit!!!!");
             }
+            onSimRecordsLoaded();
 
         } else {
             unregisterForAllEvents();
