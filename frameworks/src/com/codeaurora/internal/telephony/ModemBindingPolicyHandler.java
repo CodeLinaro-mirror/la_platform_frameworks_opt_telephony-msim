@@ -164,7 +164,7 @@ public class ModemBindingPolicyHandler extends Handler {
     private Context mContext;
     private int mNumPhones = MSimTelephonyManager.getDefault().getPhoneCount();
     private boolean mModemRatCapabilitiesAvailable = false;
-    private boolean mIsSetPrefNwModeInProgress = true;
+    private boolean mIsSetPrefNwModeInProgress = false;
     //private boolean mIsBindingInProgress = false;
     private int[] mPreferredStackId = new int[mNumPhones];
     private int[] mCurrentStackId = new int[mNumPhones];
@@ -252,7 +252,7 @@ public class ModemBindingPolicyHandler extends Handler {
     private void handleModemRatCapsAvailable() {
         mModemRatCapabilitiesAvailable = true;
         //Initialization sequence: Need to send Bind request always, so override is true.
-        updateStackBindingIfRequired(true);
+        if (SUCCESS == updateStackBindingIfRequired(true)) mIsSetPrefNwModeInProgress = true;
     }
 
     private void syncCurrentStackInfo() {
@@ -261,7 +261,7 @@ public class ModemBindingPolicyHandler extends Handler {
             mCurrentStackId[i] = mModemStackController.getCurrentStackIdForSub(i);
             mModemCapInfo[mCurrentStackId[i]] = mModemStackController.getModemRatCapsForSub(i);
             //reset Preferred to current.
-            mPreferredStackId[i] = mCurrentStackId[i];
+            mPreferredStackId[i] = (mCurrentStackId[i] >= 0) ? mCurrentStackId[i] : i;
         }
     }
 
