@@ -1791,7 +1791,8 @@ public class SubscriptionManager extends Handler {
                 logd("setDataSubscription: requested SUB:" + subscription
                         + " is not yet activated, returning failure");
                 exception = new RuntimeException("Subscription not active");
-            } else if (mCurrentDds != subscription) {
+            } else if ((mCurrentDds != subscription) ||
+                    (subscription != defaultSub && !isTemporarySwitch)) {
                 mSetDdsCompleteMsg = onCompleteMsg;
                 if (!getCurrentSubscriptionReadiness(SubscriptionId.values()[subscription]) &&
                         subscription == defaultSub && isTemporarySwitch) {
