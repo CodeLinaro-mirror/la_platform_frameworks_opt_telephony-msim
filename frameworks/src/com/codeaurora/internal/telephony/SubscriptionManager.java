@@ -533,7 +533,9 @@ public class SubscriptionManager extends Handler {
         // Cleanup data connection is done!  Start processing the
         // pending deactivate requests now.
         mDataActive = false;
-        startNextPendingDeactivateRequests();
+        mSetSubscriptionInProgress = startNextPendingDeactivateRequests();
+        // processActivateRequests() checks mSetSubscriptionInProgress internally
+        processActivateRequests();
     }
 
     /**
@@ -610,6 +612,9 @@ public class SubscriptionManager extends Handler {
         String cause = null;
         SubscriptionStatus subStatus = SubscriptionStatus.SUB_INVALID;
         Subscription currentSub = null;
+        boolean isSubReady = getCurrentSubscriptionReadiness(
+               SubscriptionId.values()[setSubParam.subId]);
+        logd("setUiccDone sub:" + setSubParam.subId + " ready = " + isSubReady);
 
         if (setSubParam.appType.equals("GLOBAL") &&
                 (setSubParam.subStatus == SubscriptionStatus.SUB_ACTIVATE)) {
@@ -686,7 +691,10 @@ public class SubscriptionManager extends Handler {
             } else if (setSubParam.app3gppAppStatus == SUB_DEACTIVATE_FAILED
                       && setSubParam.app3gpp2AppStatus == SUB_DEACTIVATE_FAILED) {
                 cause = SUB_DEACTIVATE_FAILED;
-                subStatus = SubscriptionStatus.SUB_ACTIVATED;
+                // If deactivate request fails and sub status is not ready, it could mean
+                // card was removed. So keep the status as deactivated.
+                subStatus = (isSubReady ? SubscriptionStatus.SUB_ACTIVATED:
+                       SubscriptionStatus.SUB_DEACTIVATED);
                 currentSub = mDeactivatePending.get(SubscriptionId.values()[setSubParam.subId]);
             } else {
                 saveGlobalSettings = true;
@@ -741,7 +749,10 @@ public class SubscriptionManager extends Handler {
                         cause = SUB_DEACTIVATE_FAILED;
                     }
                 }
-                subStatus = SubscriptionStatus.SUB_ACTIVATED;
+                // If deactivate request fails and sub status is not ready, it could mean
+                // card was removed. So keep the status as deactivated.
+                subStatus = (isSubReady ? SubscriptionStatus.SUB_ACTIVATED:
+                       SubscriptionStatus.SUB_DEACTIVATED);
                 currentSub = mDeactivatePending.get(SubscriptionId.values()[setSubParam.subId]);
                 // Clear the deactivate pending entry
                 mDeactivatePending.put(SubscriptionId.values()[setSubParam.subId], null);
