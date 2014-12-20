@@ -74,8 +74,6 @@ public final class MSimDcTracker extends DcTracker {
         super(p);
         mSubscription = mPhone.getSubscription();
         mInternalDataEnabled = true;
-        mUserDataEnabled = Settings.Global.getInt(mPhone.getContext().
-                getContentResolver(), Settings.Global.MOBILE_DATA + mSubscription, 1) == 1;
         log("mInternalDataEnabled (is data sub?) = " + mInternalDataEnabled);
     }
 
@@ -463,6 +461,15 @@ public final class MSimDcTracker extends DcTracker {
             return super.getDataOnRoamingEnabled();
         }
     }
+
+    @Override
+    protected boolean getAnyDataEnabled(boolean enableMmsData) {
+        mUserDataEnabled = Settings.Global.getInt(
+                mPhone.getContext().getContentResolver(),
+                Settings.Global.MOBILE_DATA, 1) == 1;
+        return super.getAnyDataEnabled(enableMmsData);
+    }
+
 
     @Override
     protected void log(String s) {
