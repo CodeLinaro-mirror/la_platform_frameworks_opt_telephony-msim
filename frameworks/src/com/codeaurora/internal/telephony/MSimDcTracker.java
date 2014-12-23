@@ -470,6 +470,15 @@ public final class MSimDcTracker extends DcTracker {
         return super.getAnyDataEnabled(enableMmsData);
     }
 
+    @Override
+    public void setDataOnRoamingEnabled(boolean enabled) {
+        // Use super getDataOnRoamingEnabled to get the global DATA_ROAMING value
+        if (super.getDataOnRoamingEnabled() != enabled) {
+            final ContentResolver resolver = mPhone.getContext().getContentResolver();
+            Settings.Global.putInt(resolver, Settings.Global.DATA_ROAMING, enabled ? 1 : 0);
+            // will trigger handleDataOnRoamingChange() through observer
+        }
+    }
 
     @Override
     protected void log(String s) {
