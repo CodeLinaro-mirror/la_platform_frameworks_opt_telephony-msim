@@ -46,6 +46,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.os.AsyncResult;
 import android.os.Handler;
 import android.os.Message;
@@ -74,6 +75,10 @@ import android.text.TextUtils;
  */
 public class SubscriptionManager extends Handler {
     static final String LOG_TAG = "SubscriptionManager";
+
+    //the preference to store user preferred data subscription
+    private static final String KEY_USER_DATA_SUBSCRIPTION = "user_data_subscription";
+    private static final String PREF_FILE = "dds_subscription_file";
 
     private class SetUiccSubsParams {
         public SetUiccSubsParams(int sub, SubscriptionStatus status, String appIndexType,
@@ -116,6 +121,8 @@ public class SubscriptionManager extends Handler {
     private int mNumPhones = MSimTelephonyManager.getDefault().getPhoneCount();
 
     public static int NUM_SUBSCRIPTIONS = MSimTelephonyManager.getDefault().getPhoneCount();
+
+    private static int INVALID_SUB_IN_SP = -1;
 
     // Number of fields in the user preferred subscription property
     private static int USER_PREF_SUB_FIELDS = 6;
@@ -301,6 +308,10 @@ public class SubscriptionManager extends Handler {
                Switch back to default dds. */
             MSimPhoneFactory.setDataSubscription(defaultDds);
             mCurrentDds = defaultDds;
+        }
+
+        if (getDataSubscriptionInSp() == INVALID_SUB_IN_SP) {
+            setDataSubscriptionInSp(MSimPhoneFactory.getDefaultDataSubscription());
         }
 
         mCurrentSubscriptions = new HashMap<SubscriptionId, PhoneSubscriptionInfo>();
@@ -596,8 +607,8 @@ public class SubscriptionManager extends Handler {
         int actStatus = ((int[])ar.result)[0];
         SubscriptionId sub = SubscriptionId.values()[subId];
         boolean isSubReady = mCurrentSubscriptions.get(sub).subReady;
-        logd("processSubscriptionStatusChanged sub = " + subId
-                + " actStatus = " + actStatus);
+        logd("processSubscriptionStatusChanged sub = " + subId + " actStatus = " + actStatus
+                + " mSetDdsRequired:" + mSetDdsRequired);
 
         if ((isSubReady == true && actStatus == SUB_STATUS_ACTIVATED) ||
                 (isSubReady == false && actStatus == SUB_STATUS_DEACTIVATED)) {
@@ -925,6 +936,7 @@ public class SubscriptionManager extends Handler {
         }
 
         int activeSubCount = 0;
+        int ddsSubInSp = getDataSubscriptionInSp();
 
         for (int i = 0; i < mNumPhones; i++) {
             SubscriptionId sub = SubscriptionId.values()[i];
@@ -1008,6 +1020,38 @@ public class SubscriptionManager extends Handler {
                     //MSimPhoneFactory.setDataSubscription(mCurrentDds);
                 }
             }
+        } else if (activeSubCount == mNumPhones) {
+            logd("mCurrentDds:" + mCurrentDds + " and DDS sub in SP is:" +
+                    getDataSubscriptionInSp());
+            int[] ddsData = new int[2];
+            if (mContext.getResources().getBoolean(com.android.internal.R.bool.
+                    config_setDdsOnPrimarySub) && (mCurrentDds != MSimConstants.SUB1)) {
+                ddsData[0] = MSimConstants.SUB1;
+                ddsData[1] = 0;
+                mQueuedDds = ddsData[0];
+                Message callback = Message.obtain(this, EVENT_SET_DATA_SUBSCRIPTION_DONE,
+                        ddsData);
+                mDisableDdsInProgress = true;
+                mCi[ddsData[0]].setDataSubscription(callback);
+                mSetDdsRequired = false;
+                logd("DDS set to primary subscription:" + ddsData[0] + " mandatorily!");
+                return;
+            }
+
+            if ((mCurrentDds != getDataSubscriptionInSp()) && mContext.getResources().getBoolean(
+                    com.android.internal.R.bool.config_dds_switch_back)){
+                // restore the subscription to the default for data service.
+                ddsData[0] = ddsSubInSp;
+                ddsData[1] = 0;
+                mQueuedDds = ddsData[0];
+                Message callback = Message.obtain(this, EVENT_SET_DATA_SUBSCRIPTION_DONE,
+                        ddsData);
+                mDisableDdsInProgress = true;
+                logd("DDS restore to " + ddsData[0]);
+                mCi[ddsData[0]].setDataSubscription(callback);
+                mSetDdsRequired = false;
+            }
+
         }
     }
 
@@ -1680,7 +1724,10 @@ public class SubscriptionManager extends Handler {
             Message onCompleteMsg) {
         boolean result = false;
         RuntimeException exception;
-
+        if (mContext.getResources().getBoolean(
+                com.android.internal.R.bool.config_dds_switch_back)) {
+            setDataSubscriptionInSp(subscription);
+        }
         logd("setDataSubscription: mCurrentDds = "
                 + mCurrentDds + " new subscription = " + subscription);
 
@@ -1975,5 +2022,19 @@ public class SubscriptionManager extends Handler {
                 EVENT_SET_DEFAULT_VOICE_SUBSCRIPTION_DONE, null);
         ((RIL)mCi[0]).setPrioritySub(prioritySubVal, msgPrioritySub);
         ((RIL)mCi[0]).setDefaultVoiceSub(defaultVoiceSubVal, msgDefaultVoiceSub);
+    }
+
+    private void setDataSubscriptionInSp(int subscription) {
+        SharedPreferences sp = mContext.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE);
+        SharedPreferences.Editor editor = sp.edit();
+        editor.putInt(KEY_USER_DATA_SUBSCRIPTION, subscription);
+        editor.apply();
+        Rlog.d(LOG_TAG, "updating data subscription: " + subscription + "in shared preference");
+    }
+
+    private int getDataSubscriptionInSp() {
+        SharedPreferences sp = mContext.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE);
+        int ddsSub = sp.getInt(KEY_USER_DATA_SUBSCRIPTION, INVALID_SUB_IN_SP);
+        return ddsSub;
     }
 }
