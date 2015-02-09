@@ -420,6 +420,18 @@ public final class MSimDcTracker extends DcTracker {
         mAllDataDisconnectedRegistrants.notifyRegistrants();
     }
 
+    @Override
+    protected boolean isPhoneStateIdle() {
+        for (int i = 0; i < MSimTelephonyManager.getDefault().getPhoneCount(); i++ ) {
+            Phone phone = MSimPhoneFactory.getPhone(i);
+            if (phone != null && phone.getState() != PhoneConstants.State.IDLE) {
+                Rlog.d(LOG_TAG, "isPhoneStateIdle: Voice call active on sub: " + i);
+                return false;
+            }
+        }
+        return true;
+    }
+
     public void registerForAllDataDisconnected(Handler h, int what, Object obj) {
         mAllDataDisconnectedRegistrants.addUnique(h, what, obj);
 
