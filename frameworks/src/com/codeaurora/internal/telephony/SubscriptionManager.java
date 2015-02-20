@@ -217,6 +217,8 @@ public class SubscriptionManager extends Handler {
 
     private boolean mIsShutDownInProgress = false;
 
+    private int[] mPendingSetUiccAppRequests = new int[NUM_SUBSCRIPTIONS];
+
     private BroadcastReceiver mShutDownReceiver = new BroadcastReceiver() {
             @Override
             public void onReceive(Context context, Intent intent) {
@@ -673,6 +675,7 @@ public class SubscriptionManager extends Handler {
 
         if (setSubParam.appType.equals("GLOBAL") &&
                 (setSubParam.subStatus == SubscriptionStatus.SUB_ACTIVATE)) {
+            mPendingSetUiccAppRequests[setSubParam.subId]--;
             if (mCardSubMgr.is3gppApp(setSubParam.subId, setSubParam.app3gppId)) {
                 if (setSubParam.app3gppAppStatus == SUB_NOT_CHANGED) {
                     if (ar.exception == null) {
@@ -698,9 +701,11 @@ public class SubscriptionManager extends Handler {
             } else {
                 setSubParam.app3gpp2AppStatus = SUB_ACTIVATE_FAILED;
             }
-            if (setSubParam.app3gppAppStatus == SUB_NOT_CHANGED ||
+            if ((mPendingSetUiccAppRequests[setSubParam.subId] != 0) ||
+                  setSubParam.app3gppAppStatus == SUB_NOT_CHANGED ||
                   setSubParam.app3gpp2AppStatus == SUB_NOT_CHANGED) {
-                logd("ACTIVATE: 3gpp/3gpp2 App status: " + SUB_NOT_CHANGED);
+                logd("ACTIVATE: 3gpp/3gpp2 App status: " + SUB_NOT_CHANGED + "appRequests "
+                        + mPendingSetUiccAppRequests[setSubParam.subId]);
                 return;
             }
             if (setSubParam.app3gppAppStatus == SUB_ACTIVATE_SUCCESS
@@ -723,6 +728,7 @@ public class SubscriptionManager extends Handler {
             mActivatePending.put(SubscriptionId.values()[setSubParam.subId], null);
         } else if (setSubParam.appType.equals("GLOBAL") &&
                 (setSubParam.subStatus == SubscriptionStatus.SUB_DEACTIVATE)) {
+            mPendingSetUiccAppRequests[setSubParam.subId]--;
             if (mCardSubMgr.is3gppApp(setSubParam.subId, setSubParam.app3gppId)) {
                 if (setSubParam.app3gppAppStatus == SUB_NOT_CHANGED) {
                     if (ar.exception == null) {
@@ -747,9 +753,11 @@ public class SubscriptionManager extends Handler {
             } else {
                 setSubParam.app3gpp2AppStatus = SUB_DEACTIVATE_FAILED;
             }
-            if (setSubParam.app3gppAppStatus == SUB_NOT_CHANGED ||
+            if ((mPendingSetUiccAppRequests[setSubParam.subId] != 0) ||
+                  setSubParam.app3gppAppStatus == SUB_NOT_CHANGED ||
                   setSubParam.app3gpp2AppStatus == SUB_NOT_CHANGED) {
-                logd("DEACTIVATE: 3gpp/3gpp2 App status: " + SUB_NOT_CHANGED);
+                logd("DEACTIVATE: 3gpp/3gpp2 App status: " + SUB_NOT_CHANGED + " appRequests "
+                        + mPendingSetUiccAppRequests[setSubParam.subId]);
                 return;
             }
             if (setSubParam.app3gppAppStatus == SUB_DEACTIVATE_SUCCESS
@@ -851,7 +859,8 @@ public class SubscriptionManager extends Handler {
             }
         }
 
-        logd("set uicc subscription done. update the current subscriptions");
+        logd("set uicc subscription done. update the current subscriptions, subId: "
+                 + setSubParam.subId);
         // Update the current subscription for this subId;
         updateCurrentSubscription(setSubParam.subId,
                 currentSub,
@@ -1362,6 +1371,7 @@ public class SubscriptionManager extends Handler {
                     globalAppsIndex[1], SUB_NOT_CHANGED, SUB_NOT_CHANGED);
 
             for (int i=0; i < globalAppsIndex.length; i++) {
+                mPendingSetUiccAppRequests[newSub.subId]++;
                 Message msgSetUiccSubDone = Message.obtain(this,
                         EVENT_SET_UICC_SUBSCRIPTION_DONE,
                         globalSetSubParam);
@@ -1427,8 +1437,9 @@ public class SubscriptionManager extends Handler {
      * Process activate requests.  Set the subscription mode if required.
      */
     private void processActivateRequests() {
-        if (!mModemStackController.isStackReady()) {
-            logd("processActivateRequests: Stack is Not Ready. EXIT!!!");
+        if (mIsShutDownInProgress || !mModemStackController.isStackReady()) {
+            logd("processActivateRequests: Stack is Not Ready. EXIT!!!, shutdown in progress="
+                    + mIsShutDownInProgress);
             return;
         }
 
