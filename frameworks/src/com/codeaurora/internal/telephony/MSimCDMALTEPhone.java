@@ -100,6 +100,18 @@ public class MSimCDMALTEPhone extends CDMALTEPhone {
         subMgr.registerForSubscriptionDeactivated(mSubscription,
                 this, EVENT_SUBSCRIPTION_DEACTIVATED, null);
         mSubscriptionData = subMgr.getCurrentSubscription(mSubscription);
+        exitEcbmMode();
+    }
+
+    private void exitEcbmMode() {
+        // This is needed to handle phone process crashes
+        String inEcm = SystemProperties.get(TelephonyProperties.PROPERTY_INECM_MODE, "false");
+        mIsPhoneInEcmState = inEcm.equals("true");
+        if ((ModemStackController.getInstance().getPrimarySub() == mSubscription)
+                && mIsPhoneInEcmState) {
+            // Send a message which will invoke handleExitEmergencyCallbackMode
+            mCi.exitEmergencyCallbackMode(obtainMessage(EVENT_EXIT_EMERGENCY_CALLBACK_RESPONSE));
+        }
     }
 
     @Override
@@ -129,14 +141,6 @@ public class MSimCDMALTEPhone extends CDMALTEPhone {
         PowerManager pm
             = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
         mWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,LOG_TAG);
-
-        // This is needed to handle phone process crashes
-        String inEcm = SystemProperties.get(TelephonyProperties.PROPERTY_INECM_MODE, "false");
-        mIsPhoneInEcmState = inEcm.equals("true");
-        if (mIsPhoneInEcmState) {
-            // Send a message which will invoke handleExitEmergencyCallbackMode
-            mCi.exitEmergencyCallbackMode(obtainMessage(EVENT_EXIT_EMERGENCY_CALLBACK_RESPONSE));
-        }
 
         // get the string that specifies the carrier OTA Sp number
         mCarrierOtaSpNumSchema = SystemProperties.get(
