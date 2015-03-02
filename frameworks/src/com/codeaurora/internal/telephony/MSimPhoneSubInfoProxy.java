@@ -152,6 +152,17 @@ public class MSimPhoneSubInfoProxy extends IPhoneSubInfoMSim.Stub {
         }
     }
 
+    public String getIccSimChallengeResponse(int subscription, int appType, String data) {
+        PhoneSubInfoProxy phoneSubInfoProxy = getPhoneSubInfoProxy(subscription);
+        if (phoneSubInfoProxy != null) {
+            return phoneSubInfoProxy.getIccSimChallengeResponse(appType, data);
+        } else {
+            Rlog.e(TAG,"getIccSimChallengeResponse phoneSubInfoProxy is" +
+                      " null for Subscription:" + subscription);
+            return null;
+        }
+    }
+
     /**
      * get Phone sub info proxy object based on subscription.
      **/
