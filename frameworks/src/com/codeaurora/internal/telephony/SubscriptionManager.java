@@ -1535,10 +1535,6 @@ public class SubscriptionManager extends Handler {
                     mActivatePending.put(sub, null);
                     continue;
                 }
-
-                // We need to update the phone object for the new subscription.
-                MSimProxyManager.getInstance().checkAndUpdatePhoneObject(newSub);
-
                 logd("startNextPendingActivateRequests: Activating SUB : " + newSub);
                 setUiccSubscription(newSub);
                 // process one request at a time!!
