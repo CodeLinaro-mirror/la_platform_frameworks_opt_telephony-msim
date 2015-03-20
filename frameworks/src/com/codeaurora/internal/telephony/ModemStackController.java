@@ -335,6 +335,10 @@ public class ModemStackController extends Handler {
             //if any deact failed notify registrants to activate any deactivated subs
             //and stop binding process. No need to recover here.
             if (isAnyCmdFailed()) {
+                if (mUpdateStackMsg != null) {
+                    sendResponseToTarget(mUpdateStackMsg, RILConstants.GENERIC_FAILURE);
+                    mUpdateStackMsg = null;
+                }
                 mIsRecoveryInProgress = false;
                 mIsStackReady = true;
                 mStackReadyRegistrants.notifyRegistrants();
@@ -595,7 +599,12 @@ public class ModemStackController extends Handler {
         mActiveSubCount = subscriptionManager.getActiveSubscriptionsCount();
         if (mActiveSubCount > 0) {
             mDeactivedSubCount = 0;
-            subscriptionManager.deactivateAllSubs();
+            if (!subscriptionManager.deactivateAllSubs()) {
+                if (mUpdateStackMsg != null) {
+                    sendResponseToTarget(mUpdateStackMsg, RILConstants.GENERIC_FAILURE);
+                    mUpdateStackMsg = null;
+                }
+            }
         } else {
             triggerUnBindingOnAllSubs();
         }
