@@ -120,6 +120,7 @@ public class ModemStackController extends Handler {
     private static final int GET_MODEM_CAPS_BUFFER_LEN = 6;
     private static final int SUCCESS = 1;
     private static final int FAILURE = 0;
+    private static final int PRIMARY_STACK_ID = 0;
 
     //***** Class Variables
     private static ModemStackController sModemStackController;
@@ -525,6 +526,15 @@ public class ModemStackController extends Handler {
 
     public int getCurrentStackIdForSub(int subId) {
         return mCurrentStackId[subId];
+    }
+
+    public int getPrimarySub() {
+        for (int i = 0; i < mNumPhones; i++) {
+            if (getCurrentStackIdForSub(i) == PRIMARY_STACK_ID) {
+                return i;
+            }
+        }
+        return 0;
     }
 
     public ModemCapabilityInfo getModemRatCapsForSub(int subId) {
