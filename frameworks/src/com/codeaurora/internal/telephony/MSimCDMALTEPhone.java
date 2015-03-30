@@ -370,20 +370,10 @@ public class MSimCDMALTEPhone extends CDMALTEPhone {
         return false;
     }
 
-    /**
-     * Sets the "current" field in the telephony provider according to the operator numeric
-     * passed.
-     *
-     * @return true for success; false otherwise.
-     */
-    public boolean updateCurrentCarrierInProvider(String operatorNumeric) {
-        int currentDds = MSimPhoneFactory.getDataSubscription();
-        log("updateCurrentCarrierInProvider: mSubscription = " + getSubscription()
-                + " currentDds = " + currentDds + "with operatorNumeric = " + operatorNumeric);
-        if (getSubscription() == currentDds) {
-            return super.updateCurrentCarrierInProvider(operatorNumeric);
-        }
-        return false;
+    @Override
+    public void setPreferredNetworkType(int networkType, Message response) {
+        ModemBindingPolicyHandler.getInstance().
+                setPreferredNetworkType(networkType, mSubscription, response);
     }
 
     public void registerForAllDataDisconnected(Handler h, int what, Object obj) {
