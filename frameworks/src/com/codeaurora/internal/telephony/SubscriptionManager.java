@@ -1865,7 +1865,7 @@ public class SubscriptionManager extends Handler {
         }
     }
 
-    public void deactivateAllSubs() {
+    public boolean deactivateAllSubs() {
         SubscriptionData subData = new SubscriptionData(mNumPhones);
         for (int i = 0; i < mNumPhones; i++) {
             Subscription sub = getCurrentSubscription(i);
@@ -1878,7 +1878,7 @@ public class SubscriptionManager extends Handler {
             subData.subscription[i].subStatus = Subscription.
                     SubscriptionStatus.SUB_DEACTIVATE;
         }
-        setSubscription(subData);
+        return setSubscription(subData);
     }
 
     /**
