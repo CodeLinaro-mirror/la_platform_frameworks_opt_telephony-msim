@@ -174,6 +174,7 @@ public final class MSimGsmServiceStateTracker extends GsmServiceStateTracker {
                     if (DBG) log("Data disconnected, turn off radio right away.");
                     hangupAndPowerOff();
                 } else {
+                    hangupLiveCalls();
                     dcTracker.cleanUpAllConnections(Phone.REASON_RADIO_TURNED_OFF);
                     if (dds != mPhone.getSubscription()
                             && !MSimProxyManager.getInstance().isDataDisconnected(dds)) {
