@@ -167,6 +167,14 @@ public class MSimPhoneProxy extends PhoneProxy {
         }
     }
 
+    public void registerForOn(Handler h, int what, Object obj) {
+        mCommandsInterface.registerForOn(h, what, obj);
+    }
+
+    public void unregisterForOn(Handler h) {
+        mCommandsInterface.unregisterForOn(h);
+    }
+
     public int getSubscription() {
         return mSubscription;
     }
